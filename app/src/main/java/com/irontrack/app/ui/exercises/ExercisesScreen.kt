@@ -31,26 +31,35 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -105,12 +115,53 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var showAssign by rememberSaveable { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Exercise?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val resolver = LocalContext.current.contentResolver
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.export(resolver, uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.readImport(resolver, uri)
+    }
+    val pendingImport by vm.pendingImport.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        message?.let {
+            vm.consumeMessage()
+            snackbar.showSnackbar(it)
+        }
+    }
 
     Scaffold(
         containerColor = FpBlack,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { BrandTitle() },
+                actions = {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Más opciones")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = FpSurfaceHigh) {
+                        DropdownMenuItem(
+                            text = { Text("Exportar datos") },
+                            onClick = {
+                                menuOpen = false
+                                exportLauncher.launch("irontrack-${LocalDate.now()}.json")
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Importar datos") },
+                            onClick = {
+                                menuOpen = false
+                                // Cloud providers often report JSON files as text or generic binary.
+                                importLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+                            },
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = FpBlack),
             )
         },
@@ -199,6 +250,26 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
                 showAssign = false
             },
             onCreateNew = { showAssign = false; showAdd = true },
+        )
+    }
+
+    pendingImport?.let { preview ->
+        AlertDialog(
+            onDismissRequest = vm::cancelImport,
+            containerColor = FpSurface,
+            title = { Text("¿Importar copia de seguridad?") },
+            text = {
+                Text(
+                    "La copia contiene ${preview.exercises.size} ejercicios y ${preview.sessionCount} sesiones.\n\n" +
+                        "Sustituirá TODOS tus datos actuales. Si quieres conservarlos, expórtalos antes.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = vm::confirmImport) {
+                    Text("IMPORTAR", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = vm::cancelImport) { Text("CANCELAR", color = FpTextDim) } },
         )
     }
 

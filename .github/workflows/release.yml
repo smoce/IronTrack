@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # full history and tags, for the release notes
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -56,11 +57,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk irontrack.apk
+          # Release notes: one line per commit since the previous release (shown in the app).
+          PREVIOUS=$(git describe --tags --abbrev=0 --match 'v1.*' "$GITHUB_SHA^" 2>/dev/null || true)
+          if [ -n "$PREVIOUS" ]; then
+            git log --no-merges --format='- %s' "$PREVIOUS..$GITHUB_SHA" > notes.md
+          else
+            git log -1 --format='- %s' "$GITHUB_SHA" > notes.md
+          fi
           gh release create "v1.$VERSION_CODE" irontrack.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "IronTrack 1.$VERSION_CODE" \
-            --notes "$(git log -1 --format=%B "$GITHUB_SHA")"
+            --notes-file notes.md
 
       - name: Remove signing key
         if: always()

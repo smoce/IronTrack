@@ -63,12 +63,16 @@ object Progress {
         else -> weight * (1 + reps / 30.0)
     }
 
-    /** Groups sessions by week, in ascending chronological order. */
+    /** Sets that count for statistics: ticked as done and with at least one rep. */
+    fun countedSets(session: SessionWithSets): List<com.irontrack.app.data.WorkSet> =
+        session.sets.filter { it.done && it.reps > 0 }
+
+    /** Groups sessions by week, in ascending chronological order. Only done sets count. */
     fun weekly(sessions: List<SessionWithSets>): List<WeekStats> =
         sessions
             .flatMap { s ->
                 val day = LocalDate.ofEpochDay(s.session.epochDay)
-                s.sets.filter { it.reps > 0 }.map { day to it }
+                countedSets(s).map { day to it }
             }
             .groupBy { weekStart(it.first) }
             .map { (week, entries) ->
@@ -113,7 +117,7 @@ object Progress {
     fun summary(item: ExerciseWithHistory): ExerciseSummary {
         val weeks = weekly(item.sessions)
         val lastDay = item.sessions
-            .filter { it.sets.isNotEmpty() }
+            .filter { s -> s.sets.any { it.done } }
             .maxOfOrNull { it.session.epochDay }
             ?.let(LocalDate::ofEpochDay)
         return ExerciseSummary(

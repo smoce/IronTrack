@@ -37,6 +37,8 @@ data class ExerciseSession(
     val exerciseId: Long,
     /** Day as LocalDate.toEpochDay(). */
     val epochDay: Long,
+    /** Free-text note for the day ("shoulder hurt", "narrow grip"…). */
+    @ColumnInfo(defaultValue = "''") val note: String = "",
 )
 
 /** A set: repetitions and weight (kg). */
@@ -58,6 +60,8 @@ data class WorkSet(
     val position: Int,
     val reps: Int,
     val weight: Double,
+    /** Ticked by the user once the set is actually performed. Only done sets count for progress and records. */
+    @ColumnInfo(defaultValue = "0") val done: Boolean = false,
 )
 
 data class SessionWithSets(

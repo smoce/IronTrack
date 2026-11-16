@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Metric
 import com.irontrack.app.domain.Progress
+import com.irontrack.app.domain.RecordEntry
+import com.irontrack.app.domain.RecordType
 import com.irontrack.app.domain.Reference
 import com.irontrack.app.domain.Trend
 import com.irontrack.app.domain.WeekStats
@@ -61,11 +63,11 @@ import com.irontrack.app.ui.theme.FpYellow
 private const val CHART_WEEKS = 12
 
 @Composable
-fun ProgressTab(weeks: List<WeekStats>) {
+fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>) {
     if (weeks.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
             Text(
-                "Registra series para ver tu progreso semana a semana.",
+                "Registra series y márcalas como hechas (✓) para ver tu progreso semana a semana.",
                 color = FpTextDim,
                 textAlign = TextAlign.Center,
             )
@@ -85,6 +87,10 @@ fun ProgressTab(weeks: List<WeekStats>) {
         }
         item { ComparisonCard(weeks, metric, reference) { reference = it } }
         item { ChartCard(weeks.takeLast(CHART_WEEKS), metric) }
+        if (records.isNotEmpty()) {
+            item { SectionLabel("Récords personales") }
+            item { RecordsCard(records) }
+        }
         item { SectionLabel("Semana a semana") }
         val rows = weeks.reversed()
         items(rows.size) { i ->
@@ -310,4 +316,31 @@ private fun WeekRow(week: WeekStats, previous: WeekStats?, metric: Metric) {
             }
         }
     }
+}
+
+@Composable
+private fun RecordsCard(records: List<RecordEntry>) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(vertical = 6.dp),
+    ) {
+        records.forEach { record ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("🏆", fontSize = 18.sp)
+                Spacer(Modifier.padding(start = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(record.type.label, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(Fmt.day(record.day), color = FpTextDim, fontSize = 12.sp)
+                }
+                Text(recordValue(record), color = FpYellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+fun recordValue(record: RecordEntry): String = when (record.type) {
+    RecordType.REPS -> "${record.value.toInt()} reps"
+    else -> "${Fmt.num(record.value)} ${record.type.unit}"
 }

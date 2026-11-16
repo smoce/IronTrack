@@ -9,6 +9,7 @@ object Validation {
     const val MAX_NAME_LENGTH = 50
     const val MAX_REPS = 999
     const val MAX_WEIGHT_KG = 1000.0
+    const val MAX_NOTE_LENGTH = 500
 
     /** Mask with only the 7 weekday bits. */
     private const val ALL_DAYS_MASK = 0b111_1111
@@ -16,6 +17,10 @@ object Validation {
     /** Removes control characters (newlines, tabs, NUL…), trims and caps the length. */
     fun name(raw: String): String =
         raw.filterNot(Char::isISOControl).trim().take(MAX_NAME_LENGTH)
+
+    /** Like [name] but keeps line breaks: removes other control characters, trims and caps the length. */
+    fun note(raw: String): String =
+        raw.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }.trim().take(MAX_NOTE_LENGTH)
 
     fun reps(raw: Int): Int = raw.coerceIn(0, MAX_REPS)
 

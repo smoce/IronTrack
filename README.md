@@ -15,12 +15,15 @@ Its yellow-and-black look is inspired by Fitness Park.
 - **Workout** (per day): add or remove sets. Each set has **reps** and **weight (kg)**, adjustable with −/+ buttons or by typing. Weight steps are 2.5 kg.
   - A new set is pre-filled from the same set of your previous session.
   - The previous session is shown for reference, and each set shows its weight difference from it.
+  - Tap a set's number when you finish it: it turns yellow with a ✓. **Only sets marked as done count** for totals, progress and records, so pre-filled sets you skip do not skew your stats.
+  - A **note** per day ("narrow grip", "shoulder hurt"…), saved as you type and shown in the next session and in History.
   - Arrows let you move to past days to log or fix those sessions.
+- **Personal records**: max weight, estimated 1RM, volume in one session and reps in one set. When you beat one, the workout shows a yellow **🏆 ¡NUEVO RÉCORD!** card and a 🏆 next to the set. The Progress tab lists every record and the day you set it.
 - **Progress**: compare your latest week with the **previous week**, **4 weeks ago** or your **first week**, by:
   - max weight, estimated 1RM (Epley formula), volume (reps × kg) or total reps.
   - A chart of the last 12 weeks and a week-by-week list with ▲▼ trends.
-- **History**: every session, grouped by week. Tap a session to edit it.
-
+- **History**: every session, grouped by week, with its note. Tap a session to edit it.
+- **Backup**: the ⋮ menu on the home screen can **export** all data to a JSON file (Drive, Downloads…) and **import** it back. Importing replaces all current data after a confirmation.
 - **Automatic updates**: every push to `main` publishes a new version, and the app installs it by itself (see below).
 
 All data is stored on the device in a Room (SQLite) database. No account needed; internet is only used to check for updates.
@@ -28,7 +31,7 @@ All data is stored on the device in a Room (SQLite) database. No account needed;
 ## Automatic updates
 
 1. Every push to `main` (except Markdown-only changes) runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it runs the unit tests, builds the release APK, signs it and publishes it as a GitHub Release tagged `v1.<versionCode>` with the asset `irontrack.apk`. The version code is `run number + 2`, so it always grows.
-2. When the app comes to the foreground (at most once an hour) it asks the GitHub API for the latest release. If it is newer, it downloads the APK, verifies it and opens the system *"Update this app?"* dialog. A yellow banner shows the progress.
+2. When the app comes to the foreground (at most once an hour) it asks the GitHub API for the latest release. If it is newer, it downloads the APK, verifies it and opens the system *"Update this app?"* dialog. A yellow banner shows the progress; tap **Ver novedades** to read what changed (one line per commit since the previous release).
 3. The first time, Android asks you to allow IronTrack to *install unknown apps*; the banner's **PERMITIR** button opens that setting.
 
 **First install on a phone**: open the [latest release](https://github.com/smoce/IronTrack/releases/latest) in the phone's browser, download `irontrack.apk` and install it. An older copy signed with a different key (for example a debug build) must be uninstalled first.
@@ -69,8 +72,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ```
 app/src/main/java/com/irontrack/app/
-├── data/        Room entities, DAO, database (with migrations) and repository
-├── domain/      Weekly progress calculations (Progress), weekday bitmask (WeekDays), formatting (Fmt)
+├── data/        Room entities, DAO, database (with migrations), repository and JSON backup
+├── domain/      Weekly progress (Progress), personal records (Records), weekday bitmask (WeekDays), validation, formatting
 ├── update/      Self-updater from GitHub Releases
 └── ui/
     ├── theme/       Colors and typography
@@ -86,15 +89,18 @@ app/src/main/java/com/irontrack/app/
 - **Update integrity** (`update/Updater.kt`): HTTPS only, the APK must come from this repository's release URL, its size is capped and its SHA-256 must match the digest GitHub reports, and its package name and version code must match the release. Android also rejects any update not signed with the same key as the installed app. The install-result receiver is not exported. Debug builds never self-update.
 - **Minimal attack surface**: the only exported component is the launcher activity, which reads no intent data. The release build is not debuggable.
 - **SQL injection safe**: every query goes through Room with bound parameters.
-- **Input validation** (`domain/Validation.kt`): exercise names have control characters stripped and are capped at 50 characters. Reps are clamped to 0–999, weight to 0–1000 kg (NaN/∞ rejected), and the day mask to 7 bits. These limits are enforced in the UI and again in the repository.
-- **Backups**: explicit rules (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`) limit Android backup and device-to-device transfer to the workout database only.
+- **Input validation** (`domain/Validation.kt`): exercise names have control characters stripped and are capped at 50 characters; notes keep line breaks and are capped at 500. Reps are clamped to 0–999, weight to 0–1000 kg (NaN/∞ rejected), and the day mask to 7 bits. These limits are enforced in the UI and again in the repository.
+- **Imported files are untrusted** (`data/Backup.kt`): files over 10 MB and backups with too many exercises, sessions or sets are refused, every value goes through the same validation, and the import runs in one transaction, so a bad file never leaves half-imported data.
+- **Android backup**: explicit rules (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`) limit Android backup and device-to-device transfer to the workout database only.
 - **Release hardening**: R8 code shrinking/obfuscation and resource shrinking are enabled.
 - **Supply chain**: the Gradle wrapper pins `distributionSha256Sum`, so a tampered Gradle distribution is rejected. GitHub Actions are pinned to commit SHAs. Keystores and signing files are git-ignored, and the CI keystore is deleted after each build.
 
 ## Data model
 
 - `Exercise`: name, muscle group, and `days` (bitmask, bit 0 = Monday … bit 6 = Sunday).
-- `ExerciseSession`: one per exercise and day (`epochDay`).
-- `WorkSet`: reps and weight, ordered by `position` within a session.
+- `ExerciseSession`: one per exercise and day (`epochDay`), with an optional `note`.
+- `WorkSet`: reps, weight and `done`, ordered by `position` within a session.
 
-Deleting an exercise cascades to its sessions and sets. Database version 2 adds the `days` column, and migration `1 → 2` keeps existing data.
+Deleting an exercise cascades to its sessions and sets.
+
+**Migrations** keep existing data: `1 → 2` adds `days`; `2 → 3` adds `note` and `done` (sets logged before v3 are marked as done). Room's exported schemas are committed in `app/schemas/`, and `MigrationTest` (a JVM test, so it runs in CI before every release) builds each old database from its schema, migrates it and checks that the result matches the newest schema and keeps the data. When you change an entity: bump the database version, add a migration to `GymDatabase.ALL_MIGRATIONS` and commit the new schema file.

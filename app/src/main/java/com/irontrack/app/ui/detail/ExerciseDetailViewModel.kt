@@ -9,6 +9,8 @@ import com.irontrack.app.data.GymRepository
 import com.irontrack.app.data.SessionWithSets
 import com.irontrack.app.data.WorkSet
 import com.irontrack.app.domain.Progress
+import com.irontrack.app.domain.RecordEntry
+import com.irontrack.app.domain.Records
 import com.irontrack.app.domain.WeekStats
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,9 +26,14 @@ data class DetailState(
     val exercise: Exercise? = null,
     val day: LocalDate = LocalDate.now(),
     val sets: List<WorkSet> = emptyList(),
+    /** The selected day's note. */
+    val note: String = "",
     val previous: SessionWithSets? = null,
     val weeks: List<WeekStats> = emptyList(),
     val sessions: List<SessionWithSets> = emptyList(),
+    val records: List<RecordEntry> = emptyList(),
+    /** Records beaten on the selected day. */
+    val newRecords: List<RecordEntry> = emptyList(),
 ) {
     val isToday: Boolean get() = day == LocalDate.now()
 }
@@ -40,18 +47,22 @@ class ExerciseDetailViewModel(
 
     val state: StateFlow<DetailState> = combine(repository.exercise(exerciseId), day) { item, d ->
         val sessions = item?.sessions.orEmpty()
-            .filter { it.sets.isNotEmpty() }
+            .filter { it.sets.isNotEmpty() || it.session.note.isNotBlank() }
             .map { it.copy(sets = it.sets.sortedBy(WorkSet::position)) }
             .sortedByDescending { it.session.epochDay }
         val epoch = d.toEpochDay()
+        val current = sessions.firstOrNull { it.session.epochDay == epoch }
         DetailState(
             loaded = true,
             exercise = item?.exercise,
             day = d,
-            sets = sessions.firstOrNull { it.session.epochDay == epoch }?.sets.orEmpty(),
-            previous = sessions.firstOrNull { it.session.epochDay < epoch },
+            sets = current?.sets.orEmpty(),
+            note = current?.session?.note.orEmpty(),
+            previous = sessions.firstOrNull { it.session.epochDay < epoch && it.sets.isNotEmpty() },
             weeks = Progress.weekly(sessions),
             sessions = sessions,
+            records = Records.all(sessions),
+            newRecords = Records.beatenOn(sessions, d),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
 
@@ -78,6 +89,13 @@ class ExerciseDetailViewModel(
 
     fun updateSet(set: WorkSet) {
         viewModelScope.launch { repository.updateSet(set) }
+    }
+
+    fun toggleDone(set: WorkSet) = updateSet(set.copy(done = !set.done))
+
+    fun setNote(note: String) {
+        val d = day.value
+        viewModelScope.launch { repository.setNote(exerciseId, d, note) }
     }
 
     fun edit(name: String, group: String, days: Int) {

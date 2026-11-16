@@ -16,7 +16,7 @@ class ProgressTest {
         val id = nextId++
         return SessionWithSets(
             ExerciseSession(id = id, exerciseId = 1, epochDay = date.toEpochDay()),
-            sets.mapIndexed { i, (reps, kg) -> WorkSet(sessionId = id, position = i, reps = reps, weight = kg) },
+            sets.mapIndexed { i, (reps, kg) -> WorkSet(sessionId = id, position = i, reps = reps, weight = kg, done = true) },
         )
     }
 

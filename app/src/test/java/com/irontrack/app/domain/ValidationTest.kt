@@ -27,4 +27,10 @@ class ValidationTest {
         assertEquals(0b101, Validation.days(0b101))
         assertEquals(0b111_1111, Validation.days(-1))
     }
+
+    @Test
+    fun notesKeepLineBreaksButNoOtherControlCharacters() {
+        assertEquals("línea 1\nlínea 2", Validation.note("  línea 1\r\nlínea 2\u0000\t "))
+        assertEquals(Validation.MAX_NOTE_LENGTH, Validation.note("x".repeat(2_000)).length)
+    }
 }

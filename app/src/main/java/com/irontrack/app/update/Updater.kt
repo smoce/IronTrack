@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.URL
@@ -29,14 +28,24 @@ import javax.net.ssl.HttpsURLConnection
 sealed interface UpdateState {
     data object Idle : UpdateState
     /** A newer version exists, but the user has not allowed IronTrack to install apps yet. */
-    data class NeedsPermission(val version: String) : UpdateState
-    data class Downloading(val version: String) : UpdateState
+    data class NeedsPermission(val version: String, val notes: String) : UpdateState
+    data class Downloading(val version: String, val notes: String) : UpdateState
     /** Waiting for the system install dialog. */
-    data class Installing(val version: String) : UpdateState
+    data class Installing(val version: String, val notes: String) : UpdateState
     /** Downloaded and verified, but not installed (the dialog was dismissed or could not be shown). */
-    data class ReadyToInstall(val version: String) : UpdateState
+    data class ReadyToInstall(val version: String, val notes: String) : UpdateState
     data class Failed(val message: String) : UpdateState
 }
+
+/** Version and release notes of the update a state refers to, if any. */
+val UpdateState.release: Pair<String, String>?
+    get() = when (this) {
+        is UpdateState.NeedsPermission -> version to notes
+        is UpdateState.Downloading -> version to notes
+        is UpdateState.Installing -> version to notes
+        is UpdateState.ReadyToInstall -> version to notes
+        else -> null
+    }
 
 /**
  * Self-updater. Every push to `main` publishes a signed APK as a GitHub Release
@@ -82,7 +91,7 @@ class Updater(private val app: Application) {
         val state = _state.value
         val apk = downloadedApk
         if (state is UpdateState.ReadyToInstall && apk != null && apk.isFile) {
-            job = scope.launch { runCatchingUpdate { install(apk, state.version) } }
+            job = scope.launch { runCatchingUpdate { install(apk, state.version, state.notes) } }
         } else {
             checkAndInstall()
         }
@@ -98,12 +107,11 @@ class Updater(private val app: Application) {
 
     /** Result of a PackageInstaller session, delivered by [InstallResultReceiver]. */
     internal fun onInstallResult(status: Int, message: String?) {
-        val version = (_state.value as? UpdateState.Installing)?.version
-            ?: (_state.value as? UpdateState.ReadyToInstall)?.version
+        val release = _state.value.release
         _state.value = when {
             status == PackageInstaller.STATUS_SUCCESS -> UpdateState.Idle
-            status == PackageInstaller.STATUS_FAILURE_ABORTED && version != null ->
-                UpdateState.ReadyToInstall(version)
+            status == PackageInstaller.STATUS_FAILURE_ABORTED && release != null ->
+                UpdateState.ReadyToInstall(release.first, release.second)
             else -> {
                 Log.w(TAG, "Install failed: status=$status $message")
                 UpdateState.Failed("No se pudo instalar la actualización")
@@ -114,7 +122,7 @@ class Updater(private val app: Application) {
     /** The system dialog was requested; if it never shows up, the banner offers to retry. */
     internal fun onUserActionRequested() {
         val state = _state.value
-        if (state is UpdateState.Installing) _state.value = UpdateState.ReadyToInstall(state.version)
+        if (state is UpdateState.Installing) _state.value = UpdateState.ReadyToInstall(state.version, state.notes)
     }
 
     private fun checkAndInstall() {
@@ -134,14 +142,14 @@ class Updater(private val app: Application) {
                 return@launch
             }
             if (!canInstall()) {
-                _state.value = UpdateState.NeedsPermission(release.versionName)
+                _state.value = UpdateState.NeedsPermission(release.versionName, release.notes)
                 return@launch
             }
             runCatchingUpdate {
-                _state.value = UpdateState.Downloading(release.versionName)
+                _state.value = UpdateState.Downloading(release.versionName, release.notes)
                 val apk = download(release)
                 downloadedApk = apk
-                install(apk, release.versionName)
+                install(apk, release.versionName, release.notes)
             }
         }
     }
@@ -160,51 +168,24 @@ class Updater(private val app: Application) {
     private fun installedVersionCode(): Long =
         PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(app.packageName, 0))
 
-    private class Release(
-        val versionCode: Long,
-        val versionName: String,
-        val apkUrl: String,
-        val sha256: String,
-        val size: Long,
-    )
-
-    private fun fetchLatestRelease(): Release? {
+    private fun fetchLatestRelease(): ReleaseInfo? {
         val conn = open(LATEST_RELEASE_API)
         conn.setRequestProperty("Accept", "application/vnd.github+json")
         try {
             if (conn.responseCode != HttpsURLConnection.HTTP_OK) return null
             val body = conn.inputStream.use { it.readBytesCapped(MAX_JSON_BYTES) }.decodeToString()
-            val json = JSONObject(body)
-            // Tags are "v1.<versionCode>", created by the release workflow.
-            val tag = json.getString("tag_name")
-            val match = TAG_PATTERN.matchEntire(tag) ?: return null
-            val versionCode = match.groupValues[1].toLongOrNull() ?: return null
-
-            val assets = json.getJSONArray("assets")
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                if (asset.optString("name") != APK_ASSET_NAME) continue
-                val url = asset.getString("browser_download_url")
-                val digest = asset.optString("digest")
-                val size = asset.optLong("size", -1)
-                if (!url.startsWith(DOWNLOAD_URL_PREFIX)) return null
-                if (!digest.startsWith("sha256:") || size !in 1..MAX_APK_BYTES) return null
-                val sha256 = digest.removePrefix("sha256:").lowercase()
-                if (!SHA256_PATTERN.matches(sha256)) return null
-                return Release(versionCode, tag.removePrefix("v"), url, sha256, size)
-            }
-            return null
+            return ReleaseParser.parse(body, REPO)
         } finally {
             conn.disconnect()
         }
     }
 
-    private fun download(release: Release): File {
+    private fun download(release: ReleaseInfo): File {
         val dir = File(app.cacheDir, "update").apply {
             deleteRecursively()
             mkdirs()
         }
-        val file = File(dir, APK_ASSET_NAME)
+        val file = File(dir, ReleaseParser.APK_ASSET_NAME)
         val conn = open(release.apkUrl)
         try {
             if (conn.responseCode != HttpsURLConnection.HTTP_OK) throw IOException("HTTP ${conn.responseCode}")
@@ -224,7 +205,7 @@ class Updater(private val app: Application) {
                 }
             }
             if (total != release.size) throw IOException("APK size mismatch")
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            val actual = ReleaseParser.hex(digest.digest())
             if (actual != release.sha256) throw IOException("APK checksum mismatch")
         } catch (e: Exception) {
             file.delete()
@@ -245,8 +226,8 @@ class Updater(private val app: Application) {
         return file
     }
 
-    private fun install(apk: File, version: String) {
-        _state.value = UpdateState.Installing(version)
+    private fun install(apk: File, version: String, notes: String) {
+        _state.value = UpdateState.Installing(version, notes)
         val installer = app.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(app.packageName)
@@ -255,7 +236,7 @@ class Updater(private val app: Application) {
         val sessionId = installer.createSession(params)
         installer.openSession(sessionId).use { session ->
             apk.inputStream().use { input ->
-                session.openWrite(APK_ASSET_NAME, 0, apk.length()).use { output ->
+                session.openWrite(ReleaseParser.APK_ASSET_NAME, 0, apk.length()).use { output ->
                     input.copyTo(output)
                     session.fsync(output)
                 }
@@ -301,13 +282,8 @@ class Updater(private val app: Application) {
         private const val TAG = "IronTrackUpdater"
         private const val REPO = "smoce/IronTrack"
         private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO/releases/latest"
-        private const val DOWNLOAD_URL_PREFIX = "https://github.com/$REPO/releases/download/"
-        private const val APK_ASSET_NAME = "irontrack.apk"
-        private const val MAX_APK_BYTES = 100L * 1024 * 1024
         private const val MAX_JSON_BYTES = 1024 * 1024
         private const val TIMEOUT_MS = 15_000
         private const val CHECK_INTERVAL_MS = 60L * 60 * 1000
-        private val TAG_PATTERN = Regex("""v1\.(\d+)""")
-        private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
     }
 }

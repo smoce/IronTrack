@@ -5,6 +5,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("androidx.room")
 }
 
 // Release signing. CI passes the keystore through environment variables; locally,
@@ -63,6 +64,11 @@ android {
     }
 }
 
+room {
+    // Exported schemas are committed so every migration can be tested against the real old schema.
+    schemaDirectory("$projectDir/schemas")
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
@@ -84,4 +90,9 @@ dependencies {
     ksp("androidx.room:room-compiler:$room")
 
     testImplementation("junit:junit:4.13.2")
+    // Migration tests open real SQLite databases on the JVM; org.json replaces Android's stub.
+    // Same androidx.sqlite version that Room 2.8.5 uses, so tests and app share the SQLite API.
+    //noinspection GradleDependency
+    testImplementation("androidx.sqlite:sqlite-bundled-jvm:2.6.2")
+    testImplementation("org.json:json:20260814")
 }

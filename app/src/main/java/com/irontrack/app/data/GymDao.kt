@@ -37,6 +37,12 @@ interface GymDao {
     @Insert
     suspend fun insertSession(session: ExerciseSession): Long
 
+    @Query("UPDATE sessions SET note = :note WHERE id = :sessionId")
+    suspend fun updateNote(sessionId: Long, note: String)
+
+    @Query("SELECT * FROM sessions WHERE id = :sessionId")
+    suspend fun sessionById(sessionId: Long): ExerciseSession?
+
     @Query("DELETE FROM sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: Long)
 
@@ -67,4 +73,12 @@ interface GymDao {
 
     @Delete
     suspend fun deleteSet(set: WorkSet)
+
+    /** Deletes everything; sessions and sets go with their exercises (ON DELETE CASCADE). */
+    @Query("DELETE FROM exercises")
+    suspend fun deleteAllExercises()
+
+    @Transaction
+    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
+    suspend fun allExercisesWithHistory(): List<ExerciseWithHistory>
 }

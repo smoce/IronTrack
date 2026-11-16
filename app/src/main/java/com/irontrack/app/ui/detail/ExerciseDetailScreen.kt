@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -36,6 +37,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
@@ -44,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +72,8 @@ import com.irontrack.app.data.SessionWithSets
 import com.irontrack.app.data.WorkSet
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Progress
+import com.irontrack.app.domain.RecordEntry
+import com.irontrack.app.domain.RecordType
 import com.irontrack.app.domain.Validation
 import com.irontrack.app.ui.components.SectionLabel
 import com.irontrack.app.ui.components.StepperField
@@ -73,6 +83,7 @@ import com.irontrack.app.ui.theme.FpSurface
 import com.irontrack.app.ui.theme.FpSurfaceHigh
 import com.irontrack.app.ui.theme.FpTextDim
 import com.irontrack.app.ui.theme.FpYellow
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 private const val WEIGHT_STEP = 2.5
@@ -135,7 +146,7 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                 !state.loaded -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = FpYellow) }
                 state.exercise == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Ejercicio no encontrado", color = FpTextDim) }
                 tab == 0 -> WorkoutTab(state, vm)
-                tab == 1 -> ProgressTab(state.weeks)
+                tab == 1 -> ProgressTab(state.weeks, state.records)
                 else -> HistoryTab(state.sessions, onOpenDay = { vm.goTo(it); tab = 0 })
             }
         }
@@ -179,6 +190,10 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
     ) {
         item { DaySelector(state.day, state.isToday, vm::previousDay, vm::nextDay) }
 
+        if (state.newRecords.isNotEmpty()) {
+            item(key = "records") { NewRecordsCard(state.newRecords) }
+        }
+
         state.previous?.let { prev ->
             item { PreviousSessionCard(prev) }
         }
@@ -186,19 +201,22 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
         if (state.sets.isEmpty()) {
             item {
                 Text(
-                    "No hay series registradas este día. Pulsa «+ SERIE» para empezar.",
+                    "No hay series registradas este día. Pulsa «+ SERIE» para empezar y toca el número de cada serie al completarla.",
                     color = FpTextDim,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
         }
 
+        val recordWeight = state.newRecords.firstOrNull { it.type == RecordType.MAX_WEIGHT }?.value
         itemsIndexed(state.sets, key = { _, s -> s.id }) { index, set ->
             SetCard(
                 number = index + 1,
                 set = set,
                 previous = state.previous?.sets?.getOrNull(index),
+                isRecord = recordWeight != null && set.done && set.reps > 0 && set.weight >= recordWeight - 0.001,
                 onChange = vm::updateSet,
+                onToggleDone = { vm.toggleDone(set) },
                 onDelete = { vm.removeSet(set) },
             )
         }
@@ -228,7 +246,51 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
         if (state.sets.isNotEmpty()) {
             item { DayTotals(state.sets) }
         }
+
+        item(key = "note-${state.day}") { NoteField(state.day, state.note, vm::setNote) }
     }
+}
+
+@Composable
+private fun NewRecordsCard(records: List<RecordEntry>) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(FpYellow)
+            .padding(14.dp),
+    ) {
+        Text("🏆 ¡NUEVO RÉCORD!", color = FpBlack, fontWeight = FontWeight.Black, fontSize = 16.sp)
+        records.forEach { record ->
+            Text("${record.type.label}: ${recordValue(record)}", color = FpBlack, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+/** The day's note. Saved automatically a moment after the user stops typing. */
+@Composable
+private fun NoteField(day: LocalDate, saved: String, onSave: (String) -> Unit) {
+    var text by rememberSaveable(day) { mutableStateOf(saved) }
+    LaunchedEffect(day, text) {
+        if (text.trim() == saved) return@LaunchedEffect
+        delay(600)
+        onSave(text)
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { if (it.length <= Validation.MAX_NOTE_LENGTH) text = it },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Notas del día") },
+        placeholder = { Text("Ej.: agarre estrecho, molestia en el hombro…", color = FpTextDim) },
+        minLines = 2,
+        maxLines = 5,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = FpYellow,
+            focusedLabelColor = FpYellow,
+            cursorColor = FpYellow,
+            unfocusedBorderColor = FpSurfaceHigh,
+        ),
+    )
 }
 
 @Composable
@@ -274,6 +336,10 @@ private fun PreviousSessionCard(prev: SessionWithSets) {
         )
         Spacer(Modifier.height(4.dp))
         Text(prev.sets.joinToString("  ·  ") { "${it.reps}×${Fmt.num(it.weight)}" } + " kg", color = Color.White)
+        if (prev.session.note.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text("📝 ${prev.session.note}", color = FpTextDim, fontSize = 13.sp)
+        }
     }
 }
 
@@ -282,7 +348,9 @@ private fun SetCard(
     number: Int,
     set: WorkSet,
     previous: WorkSet?,
+    isRecord: Boolean,
     onChange: (WorkSet) -> Unit,
+    onToggleDone: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
@@ -294,11 +362,29 @@ private fun SetCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(44.dp)) {
+            // Tapping the number marks the set as done (yellow with a check) or pending (outlined).
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(FpYellow),
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(if (set.done) FpYellow else Color.Transparent)
+                    .border(2.dp, if (set.done) FpYellow else FpTextDim, CircleShape)
+                    .clickable(role = Role.Checkbox, onClick = onToggleDone)
+                    .semantics {
+                        contentDescription = "Serie $number"
+                        stateDescription = if (set.done) "Hecha" else "Pendiente"
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("$number", color = FpBlack, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                if (set.done) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = FpBlack, modifier = Modifier.size(22.dp))
+                } else {
+                    Text("$number", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                }
+            }
+            if (isRecord) {
+                Spacer(Modifier.height(2.dp))
+                Text("🏆", fontSize = 14.sp)
             }
             if (previous != null) {
                 val diff = set.weight - previous.weight
@@ -343,7 +429,8 @@ private fun SetCard(
 
 @Composable
 private fun DayTotals(sets: List<WorkSet>) {
-    val valid = sets.filter { it.reps > 0 }
+    // Only sets ticked as done count, like in Progress.
+    val valid = sets.filter { it.done && it.reps > 0 }
     val volume = valid.sumOf { it.reps * it.weight }
     val max = valid.maxOfOrNull { it.weight } ?: 0.0
     val oneRm = valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0
@@ -351,7 +438,7 @@ private fun DayTotals(sets: List<WorkSet>) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FpSurface).padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Stat("SERIES", "${sets.size}")
+        Stat("HECHAS", "${sets.count { it.done }}/${sets.size}")
         Stat("MÁX", "${Fmt.num(max)} kg")
         Stat("1RM EST.", "${Fmt.num(oneRm)} kg")
         Stat("VOLUMEN", "${Fmt.num(volume)} kg")
@@ -397,15 +484,21 @@ private fun HistoryTab(sessions: List<SessionWithSets>, onOpenDay: (LocalDate) -
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Fmt.day(date), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        Text(
-                            "máx ${Fmt.num(s.sets.maxOf { it.weight })} kg",
-                            color = FpYellow,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Progress.countedSets(s).maxOfOrNull { it.weight }?.let { max ->
+                            Text("máx ${Fmt.num(max)} kg", color = FpYellow, fontWeight = FontWeight.Bold)
+                        }
                     }
                     Spacer(Modifier.height(6.dp))
                     s.sets.forEachIndexed { i, set ->
-                        Text("Serie ${i + 1}:  ${set.reps} reps × ${Fmt.num(set.weight)} kg", color = FpTextDim, fontSize = 14.sp)
+                        Text(
+                            (if (set.done) "✓ " else "○ ") + "Serie ${i + 1}:  ${set.reps} reps × ${Fmt.num(set.weight)} kg",
+                            color = if (set.done) FpTextDim else FpSurfaceHigh,
+                            fontSize = 14.sp,
+                        )
+                    }
+                    if (s.session.note.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("📝 ${s.session.note}", color = Color.White, fontSize = 14.sp)
                     }
                 }
             }

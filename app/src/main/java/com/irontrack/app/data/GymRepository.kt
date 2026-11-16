@@ -62,14 +62,61 @@ class GymRepository(private val db: GymDatabase) {
         }
     }
 
+    /** Saves the day's note, creating the session if needed and dropping it when it ends up empty. */
+    suspend fun setNote(exerciseId: Long, day: LocalDate, note: String) {
+        val clean = Validation.note(note)
+        db.withTransaction {
+            val epochDay = day.toEpochDay()
+            val session = dao.findSession(exerciseId, epochDay)
+            when {
+                session == null && clean.isEmpty() -> Unit
+                session == null -> dao.insertSession(ExerciseSession(exerciseId = exerciseId, epochDay = epochDay, note = clean))
+                else -> {
+                    dao.updateNote(session.id, clean)
+                    deleteSessionIfEmpty(session.id)
+                }
+            }
+        }
+    }
+
     suspend fun updateSet(set: WorkSet) =
         dao.updateSet(set.copy(reps = Validation.reps(set.reps), weight = Validation.weight(set.weight)))
 
-    /** Deletes a set; if its session becomes empty, deletes the session too. */
+    /** Deletes a set; if its session is left with no sets and no note, deletes the session too. */
     suspend fun removeSet(set: WorkSet) {
         db.withTransaction {
             dao.deleteSet(set)
-            if (dao.countSets(set.sessionId) == 0) dao.deleteSessionById(set.sessionId)
+            deleteSessionIfEmpty(set.sessionId)
+        }
+    }
+
+    private suspend fun deleteSessionIfEmpty(sessionId: Long) {
+        val session = dao.sessionById(sessionId) ?: return
+        if (session.note.isBlank() && dao.countSets(sessionId) == 0) dao.deleteSessionById(sessionId)
+    }
+
+    /** The whole database as a backup JSON document. */
+    suspend fun exportJson(): String = Backup.toJson(Backup.fromHistory(dao.allExercisesWithHistory()))
+
+    /** Replaces ALL data with the backup's contents, atomically. */
+    suspend fun replaceAll(exercises: List<BackupExercise>) {
+        db.withTransaction {
+            dao.deleteAllExercises()
+            exercises.forEach { ex ->
+                val exerciseId = dao.insertExercise(
+                    Exercise(name = ex.name, muscleGroup = ex.muscleGroup, createdAt = ex.createdAt, days = ex.days),
+                )
+                ex.sessions.forEach { s ->
+                    val sessionId = dao.insertSession(
+                        ExerciseSession(exerciseId = exerciseId, epochDay = s.day.toEpochDay(), note = s.note),
+                    )
+                    s.sets.forEachIndexed { i, set ->
+                        dao.insertSet(
+                            WorkSet(sessionId = sessionId, position = i, reps = set.reps, weight = set.weight, done = set.done),
+                        )
+                    }
+                }
+            }
         }
     }
 
