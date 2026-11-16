@@ -40,8 +40,10 @@ Kotlin 2.4 · AGP 9.5 (built-in Kotlin) · Gradle 9.9 · Jetpack Compose (BOM 20
 Requires JDK 17+ and an Android SDK with platform 37. Point `local.properties` at your SDK:
 
 ```properties
-sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk
+sdk.dir=C\:/Users/<you>/AppData/Local/Android/Sdk
 ```
+
+(The colon after the drive letter must be escaped as `\:` in `.properties` files.)
 
 Then build the APK and run the unit tests:
 
