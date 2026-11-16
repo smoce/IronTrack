@@ -13,6 +13,7 @@ import com.irontrack.app.data.BackupExercise
 import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.domain.ExerciseSummary
+import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Progress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +112,7 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
         viewModelScope.launch {
             _message.value = try {
                 repository.replaceAll(preview.exercises)
-                "Datos importados: ${preview.exercises.size} ejercicios"
+                "Datos importados: ${Fmt.count(preview.exercises.size, "ejercicio", "ejercicios")}"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

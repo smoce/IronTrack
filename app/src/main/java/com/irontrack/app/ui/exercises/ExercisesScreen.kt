@@ -128,10 +128,10 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
-        message?.let {
-            vm.consumeMessage()
-            snackbar.showSnackbar(it)
-        }
+        // Consume only after showing: clearing it first changes the key and cancels this effect.
+        val text = message ?: return@LaunchedEffect
+        snackbar.showSnackbar(text)
+        vm.consumeMessage()
     }
 
     Scaffold(
@@ -260,7 +260,8 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
             title = { Text("¿Importar copia de seguridad?") },
             text = {
                 Text(
-                    "La copia contiene ${preview.exercises.size} ejercicios y ${preview.sessionCount} sesiones.\n\n" +
+                    "La copia contiene ${Fmt.count(preview.exercises.size, "ejercicio", "ejercicios")} y " +
+                        "${Fmt.count(preview.sessionCount, "sesión", "sesiones")}.\n\n" +
                         "Sustituirá TODOS tus datos actuales. Si quieres conservarlos, expórtalos antes.",
                 )
             },
