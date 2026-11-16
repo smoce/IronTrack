@@ -21,7 +21,19 @@ Its yellow-and-black look is inspired by Fitness Park.
   - A chart of the last 12 weeks and a week-by-week list with ▲▼ trends.
 - **History**: every session, grouped by week. Tap a session to edit it.
 
-All data is stored on the device in a Room (SQLite) database. No internet connection or account needed.
+- **Automatic updates**: every push to `main` publishes a new version, and the app installs it by itself (see below).
+
+All data is stored on the device in a Room (SQLite) database. No account needed; internet is only used to check for updates.
+
+## Automatic updates
+
+1. Every push to `main` (except Markdown-only changes) runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it runs the unit tests, builds the release APK, signs it and publishes it as a GitHub Release tagged `v1.<versionCode>` with the asset `irontrack.apk`. The version code is `run number + 2`, so it always grows.
+2. When the app comes to the foreground (at most once an hour) it asks the GitHub API for the latest release. If it is newer, it downloads the APK, verifies it and opens the system *"Update this app?"* dialog. A yellow banner shows the progress.
+3. The first time, Android asks you to allow IronTrack to *install unknown apps*; the banner's **PERMITIR** button opens that setting.
+
+**First install on a phone**: open the [latest release](https://github.com/smoce/IronTrack/releases/latest) in the phone's browser, download `irontrack.apk` and install it. An older copy signed with a different key (for example a debug build) must be uninstalled first.
+
+**Signing key**: the workflow reads it from the `RELEASE_KEYSTORE_BASE64` and `RELEASE_KEYSTORE_PASSWORD` repository secrets. Locally, `./gradlew assembleRelease` signs with `~/.irontrack/keystore.properties` when it exists. Keep a backup of the keystore: if it is lost, installed apps can no longer be updated and must be reinstalled (losing their data).
 
 ## Tech stack
 
@@ -59,6 +71,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 app/src/main/java/com/irontrack/app/
 ├── data/        Room entities, DAO, database (with migrations) and repository
 ├── domain/      Weekly progress calculations (Progress), weekday bitmask (WeekDays), formatting (Fmt)
+├── update/      Self-updater from GitHub Releases
 └── ui/
     ├── theme/       Colors and typography
     ├── components/  Numeric stepper, trend badge, …
@@ -68,13 +81,15 @@ app/src/main/java/com/irontrack/app/
 
 ## Security
 
-- **No network access**: the app requests no permissions, so no data ever leaves the device except through Android backup.
+- **No data leaves the device** except through Android backup. The only network traffic is the update check: an anonymous HTTPS request to the GitHub API and the APK download.
+- **Permissions**: only `INTERNET` and `REQUEST_INSTALL_PACKAGES`, both for self-updates.
+- **Update integrity** (`update/Updater.kt`): HTTPS only, the APK must come from this repository's release URL, its size is capped and its SHA-256 must match the digest GitHub reports, and its package name and version code must match the release. Android also rejects any update not signed with the same key as the installed app. The install-result receiver is not exported. Debug builds never self-update.
 - **Minimal attack surface**: the only exported component is the launcher activity, which reads no intent data. The release build is not debuggable.
 - **SQL injection safe**: every query goes through Room with bound parameters.
 - **Input validation** (`domain/Validation.kt`): exercise names have control characters stripped and are capped at 50 characters. Reps are clamped to 0–999, weight to 0–1000 kg (NaN/∞ rejected), and the day mask to 7 bits. These limits are enforced in the UI and again in the repository.
 - **Backups**: explicit rules (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`) limit Android backup and device-to-device transfer to the workout database only.
 - **Release hardening**: R8 code shrinking/obfuscation and resource shrinking are enabled.
-- **Supply chain**: the Gradle wrapper pins `distributionSha256Sum`, so a tampered Gradle distribution is rejected. Keystores and signing files are git-ignored.
+- **Supply chain**: the Gradle wrapper pins `distributionSha256Sum`, so a tampered Gradle distribution is rejected. GitHub Actions are pinned to commit SHAs. Keystores and signing files are git-ignored, and the CI keystore is deleted after each build.
 
 ## Data model
 
