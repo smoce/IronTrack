@@ -25,7 +25,7 @@ All data is stored on the device in a Room (SQLite) database. No internet connec
 
 ## Tech stack
 
-Kotlin 2.0 · Jetpack Compose (Material 3) · Room · Navigation Compose · minSdk 26 (Android 8.0) · targetSdk 35
+Kotlin 2.4 · AGP 9.5 (built-in Kotlin) · Gradle 9.9 · Jetpack Compose (BOM 2026.09, Material 3) · Room 2.8 · Navigation Compose 2.10 · minSdk 26 (Android 8.0) · targetSdk 36 · compileSdk 37
 
 ## Building
 
@@ -37,7 +37,7 @@ Kotlin 2.0 · Jetpack Compose (Material 3) · Room · Navigation Compose · minS
 
 ### From the command line
 
-Requires JDK 17 and an Android SDK with platform 35. Point `local.properties` at your SDK:
+Requires JDK 17+ and an Android SDK with platform 37. Point `local.properties` at your SDK:
 
 ```properties
 sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk

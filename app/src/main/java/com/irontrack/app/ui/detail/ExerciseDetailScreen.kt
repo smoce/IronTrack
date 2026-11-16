@@ -38,7 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -120,7 +120,7 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = tab, containerColor = FpBlack, contentColor = FpYellow) {
+            PrimaryTabRow(selectedTabIndex = tab, containerColor = FpBlack, contentColor = FpYellow) {
                 listOf("ENTRENO", "PROGRESO", "HISTORIAL").forEachIndexed { i, title ->
                     Tab(
                         selected = tab == i,
