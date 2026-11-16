@@ -73,6 +73,7 @@ import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.domain.ExerciseSummary
 import com.irontrack.app.domain.Fmt
+import com.irontrack.app.domain.Validation
 import com.irontrack.app.domain.WeekDays
 import com.irontrack.app.ui.components.BrandTitle
 import com.irontrack.app.ui.components.SectionLabel
@@ -528,7 +529,8 @@ fun AddExerciseDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = { name = it.filterNot(Char::isISOControl).take(Validation.MAX_NAME_LENGTH) },
+                    supportingText = { Text("${name.length}/${Validation.MAX_NAME_LENGTH}") },
                     label = { Text("Nombre (p. ej. Press banca)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

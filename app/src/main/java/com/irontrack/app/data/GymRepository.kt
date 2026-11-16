@@ -1,6 +1,7 @@
 package com.irontrack.app.data
 
 import androidx.room.withTransaction
+import com.irontrack.app.domain.Validation
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -12,11 +13,20 @@ class GymRepository(private val db: GymDatabase) {
 
     fun exercise(id: Long): Flow<ExerciseWithHistory?> = dao.observeExercise(id)
 
-    suspend fun addExercise(name: String, muscleGroup: String, days: Int): Long =
-        dao.insertExercise(Exercise(name = name.trim(), muscleGroup = muscleGroup, days = days))
+    /** Returns the new id, or null if the sanitized name is empty. */
+    suspend fun addExercise(name: String, muscleGroup: String, days: Int): Long? {
+        val clean = Validation.name(name).ifEmpty { return null }
+        return dao.insertExercise(
+            Exercise(name = clean, muscleGroup = Validation.name(muscleGroup), days = Validation.days(days)),
+        )
+    }
 
-    suspend fun editExercise(exercise: Exercise, name: String, muscleGroup: String, days: Int) =
-        dao.updateExercise(exercise.copy(name = name.trim(), muscleGroup = muscleGroup, days = days))
+    suspend fun editExercise(exercise: Exercise, name: String, muscleGroup: String, days: Int) {
+        val clean = Validation.name(name).ifEmpty { return }
+        dao.updateExercise(
+            exercise.copy(name = clean, muscleGroup = Validation.name(muscleGroup), days = Validation.days(days)),
+        )
+    }
 
     /** Makes [exerciseIds] exactly the set of exercises assigned to [day]. */
     suspend fun setDayExercises(all: List<Exercise>, day: java.time.DayOfWeek, exerciseIds: Set<Long>) {
@@ -52,7 +62,8 @@ class GymRepository(private val db: GymDatabase) {
         }
     }
 
-    suspend fun updateSet(set: WorkSet) = dao.updateSet(set)
+    suspend fun updateSet(set: WorkSet) =
+        dao.updateSet(set.copy(reps = Validation.reps(set.reps), weight = Validation.weight(set.weight)))
 
     /** Deletes a set; if its session becomes empty, deletes the session too. */
     suspend fun removeSet(set: WorkSet) {

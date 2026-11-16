@@ -8,3 +8,10 @@
 /captures/
 .externalNativeBuild/
 .cxx/
+
+# Signing material and secrets must never be committed
+*.jks
+*.keystore
+*.p12
+keystore.properties
+signing.properties

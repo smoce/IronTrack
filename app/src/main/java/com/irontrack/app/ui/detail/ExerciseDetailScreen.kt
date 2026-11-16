@@ -64,6 +64,7 @@ import com.irontrack.app.data.SessionWithSets
 import com.irontrack.app.data.WorkSet
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Progress
+import com.irontrack.app.domain.Validation
 import com.irontrack.app.ui.components.SectionLabel
 import com.irontrack.app.ui.components.StepperField
 import com.irontrack.app.ui.exercises.AddExerciseDialog
@@ -322,6 +323,7 @@ private fun SetCard(
                 value = set.reps.toDouble(),
                 step = 1.0,
                 decimals = false,
+                max = Validation.MAX_REPS.toDouble(),
                 onValueChange = { onChange(set.copy(reps = it.toInt())) },
             )
             StepperField(
@@ -329,6 +331,7 @@ private fun SetCard(
                 value = set.weight,
                 step = WEIGHT_STEP,
                 decimals = true,
+                max = Validation.MAX_WEIGHT_KG,
                 onValueChange = { onChange(set.copy(weight = it)) },
             )
         }

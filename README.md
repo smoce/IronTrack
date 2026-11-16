@@ -64,6 +64,16 @@ app/src/main/java/com/irontrack/app/
     └── detail/      Exercise detail: Workout, Progress (chart) and History tabs
 ```
 
+## Security
+
+- **No network access**: the app requests no permissions, so no data ever leaves the device except through Android backup.
+- **Minimal attack surface**: the only exported component is the launcher activity, which reads no intent data. The release build is not debuggable.
+- **SQL injection safe**: every query goes through Room with bound parameters.
+- **Input validation** (`domain/Validation.kt`): exercise names have control characters stripped and are capped at 50 characters. Reps are clamped to 0–999, weight to 0–1000 kg (NaN/∞ rejected), and the day mask to 7 bits. These limits are enforced in the UI and again in the repository.
+- **Backups**: explicit rules (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`) limit Android backup and device-to-device transfer to the workout database only.
+- **Release hardening**: R8 code shrinking/obfuscation and resource shrinking are enabled.
+- **Supply chain**: the Gradle wrapper pins `distributionSha256Sum`, so a tampered Gradle distribution is rejected. Keystores and signing files are git-ignored.
+
 ## Data model
 
 - `Exercise`: name, muscle group, and `days` (bitmask, bit 0 = Monday … bit 6 = Sunday).

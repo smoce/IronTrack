@@ -110,6 +110,7 @@ fun StepperField(
     onValueChange: (Double) -> Unit,
     modifier: Modifier = Modifier,
     min: Double = 0.0,
+    max: Double = Double.MAX_VALUE,
 ) {
     val focus = LocalFocusManager.current
     // Reset whenever the stored value changes (e.g. after pressing +/−).
@@ -132,7 +133,7 @@ fun StepperField(
                 val filtered = new.filter { it.isDigit() || (decimals && (it == ',' || it == '.')) }.take(6)
                 text = filtered
                 val parsed = Fmt.parse(filtered)
-                if (parsed != null && parsed >= min && parsed != value) {
+                if (parsed != null && parsed in min..max && parsed != value) {
                     onValueChange(if (decimals) parsed else parsed.toInt().toDouble())
                 }
             },
@@ -159,7 +160,7 @@ fun StepperField(
                 .border(1.dp, FpSurfaceHighest, RoundedCornerShape(10.dp)),
         )
         Spacer(Modifier.width(8.dp))
-        RoundButton("+", onClick = { onValueChange(value + step) })
+        RoundButton("+", onClick = { onValueChange((value + step).coerceAtMost(max)) })
     }
 }
 
