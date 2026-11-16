@@ -6,7 +6,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -14,6 +23,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.irontrack.app.ui.detail.ExerciseDetailScreen
 import com.irontrack.app.ui.exercises.ExercisesScreen
+import com.irontrack.app.ui.components.UpdateBanner
 import com.irontrack.app.ui.theme.IronTrackTheme
 
 class MainActivity : ComponentActivity() {
@@ -23,10 +33,30 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        val repository = (application as IronTrackApp).repository
+        val app = application as IronTrackApp
         setContent {
-            IronTrackTheme { AppNavigation(repository) }
+            IronTrackTheme {
+                Box(Modifier.fillMaxSize()) {
+                    AppNavigation(app.repository)
+                    val updateState by app.updater.state.collectAsStateWithLifecycle()
+                    UpdateBanner(
+                        state = updateState,
+                        onRetry = app.updater::retry,
+                        onDismiss = app.updater::dismiss,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(12.dp),
+                    )
+                }
+            }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Looks for a newer release on GitHub (at most once an hour) and installs it.
+        (application as IronTrackApp).updater.onResume()
     }
 }
 

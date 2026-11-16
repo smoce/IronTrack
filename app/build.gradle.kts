@@ -1,9 +1,27 @@
+import java.util.Properties
+
 plugins {
     // AGP 9 compiles Kotlin itself (built-in Kotlin), so the kotlin-android plugin is not applied.
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+// Release signing. CI passes the keystore through environment variables; locally,
+// ~/.irontrack/keystore.properties is used when it exists. Without either, the release APK is unsigned.
+val releaseSigning: Properties? = System.getenv("RELEASE_KEYSTORE_FILE")?.let { path ->
+    Properties().apply {
+        setProperty("storeFile", path)
+        setProperty("storePassword", System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: "")
+        setProperty("keyAlias", System.getenv("RELEASE_KEY_ALIAS") ?: "irontrack")
+        setProperty("keyPassword", System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: "")
+    }
+} ?: File(System.getProperty("user.home"), ".irontrack/keystore.properties")
+    .takeIf { it.isFile }
+    ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
+
+// CI sets VERSION_CODE to a number that grows with every push to main; the in-app updater compares it.
+val appVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 2
 
 android {
     namespace = "com.irontrack.app"
@@ -13,12 +31,24 @@ android {
         applicationId = "com.irontrack.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = appVersionCode
+        versionName = "1.$appVersionCode"
+    }
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
