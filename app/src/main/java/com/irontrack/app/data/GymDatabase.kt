@@ -10,8 +10,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.execSQL
 
 @Database(
-    entities = [Exercise::class, ExerciseSession::class, WorkSet::class],
-    version = 3,
+    entities = [Exercise::class, ExerciseSession::class, WorkSet::class, BodyWeight::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -35,7 +35,16 @@ abstract class GymDatabase : RoomDatabase() {
             "UPDATE sets SET done = 1",
         )
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** v4: exercise type (weight, bodyweight, time) and a body weight log. */
+        val MIGRATION_3_4: Migration = SqlMigration(
+            3, 4,
+            "ALTER TABLE exercises ADD COLUMN type TEXT NOT NULL DEFAULT 'WEIGHT'",
+            "CREATE TABLE IF NOT EXISTS `body_weights` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`epochDay` INTEGER NOT NULL, `kg` REAL NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_body_weights_epochDay` ON `body_weights` (`epochDay`)",
+        )
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         @Volatile
         private var instance: GymDatabase? = null

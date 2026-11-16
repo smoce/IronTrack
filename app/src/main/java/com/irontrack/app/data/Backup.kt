@@ -17,11 +17,18 @@ data class BackupExercise(
     val createdAt: Long,
     val days: Int,
     val sessions: List<BackupSession>,
+    /** ExerciseType name. Missing in older backups, which only had weight exercises. */
+    val type: String = "WEIGHT",
 )
 
 data class BackupSession(val day: LocalDate, val note: String, val sets: List<BackupSet>)
 
 data class BackupSet(val reps: Int, val weight: Double, val done: Boolean)
+
+data class BackupBodyWeight(val day: LocalDate, val kg: Double)
+
+/** Everything a backup file holds. */
+data class BackupData(val exercises: List<BackupExercise>, val bodyWeights: List<BackupBodyWeight> = emptyList())
 
 /** The backup file is not valid. The message is shown to the user. */
 class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -30,10 +37,12 @@ class BackupException(message: String, cause: Throwable? = null) : Exception(mes
  * JSON backup format:
  * ```
  * { "format": "irontrack-backup", "version": 1, "exportedAt": "2026-11-16T19:00:00Z",
- *   "exercises": [ { "name", "muscleGroup", "createdAt", "days",
- *     "sessions": [ { "date": "2026-11-16", "note", "sets": [ { "reps", "weight", "done" } ] } ] } ] }
+ *   "exercises": [ { "name", "muscleGroup", "createdAt", "days", "type",
+ *     "sessions": [ { "date": "2026-11-16", "note", "sets": [ { "reps", "weight", "done" } ] } ] } ],
+ *   "bodyWeights": [ { "date": "2026-11-16", "kg": 75.2 } ] }
  * ```
- * Importing treats the file as untrusted: sizes are capped and every value goes through [Validation].
+ * "type" and "bodyWeights" were added later as optional fields, so the version is still 1 and
+ * older backups import fine. Importing treats the file as untrusted: sizes are capped and every value goes through [Validation].
  */
 object Backup {
     const val FORMAT = "irontrack-backup"
@@ -42,6 +51,7 @@ object Backup {
     const val MAX_EXERCISES = 1_000
     const val MAX_SESSIONS_PER_EXERCISE = 20_000
     const val MAX_SETS_PER_SESSION = 100
+    const val MAX_BODY_WEIGHTS = 20_000
 
     fun fromHistory(items: List<ExerciseWithHistory>): List<BackupExercise> = items.map { item ->
         BackupExercise(
@@ -49,6 +59,7 @@ object Backup {
             muscleGroup = item.exercise.muscleGroup,
             createdAt = item.exercise.createdAt,
             days = item.exercise.days,
+            type = item.exercise.type,
             sessions = item.sessions
                 .sortedBy { it.session.epochDay }
                 .map { s ->
@@ -61,7 +72,11 @@ object Backup {
         )
     }
 
-    fun toJson(exercises: List<BackupExercise>, exportedAt: Instant = Instant.now()): String {
+    fun fromBodyWeights(entries: List<BodyWeight>): List<BackupBodyWeight> =
+        entries.sortedBy { it.epochDay }.map { BackupBodyWeight(LocalDate.ofEpochDay(it.epochDay), it.kg) }
+
+    fun toJson(data: BackupData, exportedAt: Instant = Instant.now()): String {
+        val exercises = data.exercises
         val root = JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
@@ -82,10 +97,13 @@ object Backup {
                     .put("muscleGroup", ex.muscleGroup)
                     .put("createdAt", ex.createdAt)
                     .put("days", ex.days)
+                    .put("type", ex.type)
                     .put("sessions", sessions),
             )
         }
-        return root.put("exercises", list).toString(2)
+        val weights = JSONArray()
+        data.bodyWeights.forEach { weights.put(JSONObject().put("date", it.day.toString()).put("kg", it.kg)) }
+        return root.put("exercises", list).put("bodyWeights", weights).toString(2)
     }
 
     /** Reads a backup file as UTF-8, refusing files larger than [MAX_BYTES]. */
@@ -102,7 +120,7 @@ object Backup {
     }
 
     /** Parses and sanitizes a backup. Throws [BackupException] if the file is not a valid backup. */
-    fun fromJson(text: String): List<BackupExercise> {
+    fun fromJson(text: String): BackupData {
         if (text.length > MAX_BYTES) throw BackupException("El archivo es demasiado grande.")
         try {
             val root = JSONObject(text)
@@ -113,7 +131,16 @@ object Backup {
             }
             val list = root.getJSONArray("exercises")
             if (list.length() > MAX_EXERCISES) throw BackupException("La copia tiene demasiados ejercicios.")
-            return (0 until list.length()).mapNotNull { i -> parseExercise(list.getJSONObject(i)) }
+            val exercises = (0 until list.length()).mapNotNull { i -> parseExercise(list.getJSONObject(i)) }
+            val weightsJson = root.optJSONArray("bodyWeights") ?: JSONArray()
+            if (weightsJson.length() > MAX_BODY_WEIGHTS) throw BackupException("La copia tiene demasiados registros de peso.")
+            val bodyWeights = (0 until weightsJson.length())
+                .mapNotNull { i ->
+                    val o = weightsJson.getJSONObject(i)
+                    Validation.bodyWeight(o.getDouble("kg"))?.let { BackupBodyWeight(LocalDate.parse(o.getString("date")), it) }
+                }
+                .distinctBy { it.day }
+            return BackupData(exercises, bodyWeights)
         } catch (e: JSONException) {
             throw BackupException("El archivo está dañado o no es una copia de IronTrack.", e)
         } catch (e: DateTimeParseException) {
@@ -137,6 +164,7 @@ object Backup {
             createdAt = o.optLong("createdAt", 0L).coerceAtLeast(0L),
             days = Validation.days(o.optInt("days", 0)),
             sessions = sessions,
+            type = Validation.type(o.optString("type")),
         )
     }
 

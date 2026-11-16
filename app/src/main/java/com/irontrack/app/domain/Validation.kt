@@ -10,6 +10,8 @@ object Validation {
     const val MAX_REPS = 999
     const val MAX_WEIGHT_KG = 1000.0
     const val MAX_NOTE_LENGTH = 500
+    const val MIN_BODY_WEIGHT_KG = 20.0
+    const val MAX_BODY_WEIGHT_KG = 400.0
 
     /** Mask with only the 7 weekday bits. */
     private const val ALL_DAYS_MASK = 0b111_1111
@@ -29,4 +31,11 @@ object Validation {
         if (raw.isNaN() || raw.isInfinite()) 0.0 else raw.coerceIn(0.0, MAX_WEIGHT_KG)
 
     fun days(raw: Int): Int = raw and ALL_DAYS_MASK
+
+    /** Body weight rounded to 0.1 kg and clamped to a human range; null for NaN/infinite. */
+    fun bodyWeight(raw: Double): Double? =
+        if (raw.isNaN() || raw.isInfinite()) null
+        else (Math.round(raw.coerceIn(MIN_BODY_WEIGHT_KG, MAX_BODY_WEIGHT_KG) * 10) / 10.0)
+
+    fun type(raw: String?): String = ExerciseType.of(raw).name
 }

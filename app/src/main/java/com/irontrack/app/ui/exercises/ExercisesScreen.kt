@@ -31,6 +31,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -82,12 +84,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.domain.ExerciseSummary
+import com.irontrack.app.domain.ExerciseType
+import com.irontrack.app.domain.Progress
+import com.irontrack.app.domain.Trend
+import com.irontrack.app.domain.WeekSummary
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Validation
 import com.irontrack.app.domain.WeekDays
 import com.irontrack.app.ui.components.BrandTitle
 import com.irontrack.app.ui.components.SectionLabel
 import com.irontrack.app.ui.components.TrendBadge
+import com.irontrack.app.ui.components.trendColor
+import com.irontrack.app.ui.components.trendSymbol
 import com.irontrack.app.ui.theme.FpBlack
 import com.irontrack.app.ui.theme.FpSurface
 import com.irontrack.app.ui.theme.FpSurfaceHigh
@@ -104,9 +112,10 @@ private const val ALL_DAYS = 0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
+fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit, onOpenBodyWeight: () -> Unit) {
     val vm: ExercisesViewModel = viewModel(factory = ExercisesViewModel.factory(repository))
     val items by vm.items.collectAsStateWithLifecycle()
+    val weekSummary by vm.weekSummary.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
     // 1..7 = Monday..Sunday; 0 = all. Defaults to today.
     var selected by rememberSaveable { mutableIntStateOf(today.dayOfWeek.value) }
@@ -146,6 +155,13 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = FpSurfaceHigh) {
                         DropdownMenuItem(
+                            text = { Text("Peso corporal") },
+                            onClick = {
+                                menuOpen = false
+                                onOpenBodyWeight()
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Exportar datos") },
                             onClick = {
                                 menuOpen = false
@@ -184,6 +200,8 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
                 },
                 onSelect = { selected = it },
             )
+
+            weekSummary?.let { WeekSummaryCard(it) }
 
             val list = items
             when {
@@ -233,8 +251,8 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
         AddExerciseDialog(
             initialDays = selectedDay?.let(WeekDays::bit) ?: 0,
             onDismiss = { showAdd = false },
-            onConfirm = { name, group, days ->
-                vm.add(name, group, days)
+            onConfirm = { name, group, days, type ->
+                vm.add(name, group, days, type)
                 showAdd = false
             },
         )
@@ -260,7 +278,7 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit) {
             title = { Text("¿Importar copia de seguridad?") },
             text = {
                 Text(
-                    "La copia contiene ${Fmt.count(preview.exercises.size, "ejercicio", "ejercicios")} y " +
+                    "La copia contiene ${Fmt.count(preview.exerciseCount, "ejercicio", "ejercicios")} y " +
                         "${Fmt.count(preview.sessionCount, "sesión", "sesiones")}.\n\n" +
                         "Sustituirá TODOS tus datos actuales. Si quieres conservarlos, expórtalos antes.",
                 )
@@ -465,20 +483,27 @@ private fun ExerciseCard(
                             }
                         }
                         if (last != null) {
+                            val metric = summary.type.primaryMetric
                             TrendBadge(
                                 trend = summary.trend,
-                                diff = prev?.let { last.maxWeight - it.maxWeight },
-                                unit = "kg",
+                                diff = prev?.let { metric.of(last) - metric.of(it) },
+                                unit = metric.unit(summary.type),
                             )
                         }
                     }
                 }
             }
             if (last != null) {
+                val headline = summary.headline ?: 0.0
+                val (big, caption) = when (summary.type) {
+                    ExerciseType.WEIGHT -> Fmt.num(headline) to "KG MÁX"
+                    ExerciseType.BODYWEIGHT -> "${headline.toInt()}" to "MEJOR SERIE"
+                    ExerciseType.TIME -> Fmt.duration(headline.toInt()) to "MEJOR TIEMPO"
+                }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(Fmt.num(last.maxWeight), color = FpYellow, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    Text(big, color = FpYellow, fontSize = 28.sp, fontWeight = FontWeight.Black)
                     Text(
-                        "KG MÁX · ${Fmt.week(last.weekStart).uppercase()}",
+                        "$caption · ${Fmt.week(last.weekStart).uppercase()}",
                         color = FpTextDim,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -579,15 +604,17 @@ private fun AssignDayDialog(
 @Composable
 fun AddExerciseDialog(
     onDismiss: () -> Unit,
-    onConfirm: (name: String, group: String, days: Int) -> Unit,
+    onConfirm: (name: String, group: String, days: Int, type: ExerciseType) -> Unit,
     initialName: String = "",
     initialGroup: String = MUSCLE_GROUPS.first(),
     initialDays: Int = 0,
+    initialType: ExerciseType = ExerciseType.WEIGHT,
     title: String = "Nuevo ejercicio",
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var group by rememberSaveable { mutableStateOf(initialGroup) }
     var days by rememberSaveable { mutableIntStateOf(initialDays) }
+    var type by rememberSaveable { mutableStateOf(initialType) }
     val chipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = FpYellow,
         selectedLabelColor = FpBlack,
@@ -613,7 +640,15 @@ fun AddExerciseDialog(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
+                Text("SE MIDE POR", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExerciseType.entries.forEach { t ->
+                        FilterChip(selected = t == type, onClick = { type = t }, label = { Text(t.label) }, colors = chipColors)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Text("GRUPO MUSCULAR", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -647,10 +682,87 @@ fun AddExerciseDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name, group, days) }, enabled = name.isNotBlank()) {
+            TextButton(onClick = { onConfirm(name, group, days, type) }, enabled = name.isNotBlank()) {
                 Text("GUARDAR", color = if (name.isNotBlank()) FpYellow else FpTextDim)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("CANCELAR", color = FpTextDim) } },
     )
+}
+
+/** Collapsible "this week vs last week" summary: done sets per muscle group and weight volume. */
+@Composable
+private fun WeekSummaryCard(summary: WeekSummary) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val trend = Progress.trend(summary.setsThisWeek.toDouble(), summary.setsLastWeek.toDouble())
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(FpSurface)
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ESTA SEMANA", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(
+                    buildList {
+                        add(Fmt.count(summary.setsThisWeek, "serie", "series"))
+                        add(Fmt.count(summary.daysThisWeek, "día", "días"))
+                        if (summary.volumeThisWeek > 0) add("${Fmt.num(summary.volumeThisWeek)} kg")
+                    }.joinToString("  ·  "),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(
+                (summary.setsThisWeek - summary.setsLastWeek).let { diff ->
+                    if (diff == 0) "= que la sem. pasada" else "${trendSymbol(trend)} ${if (diff > 0) "+" else "−"}${kotlin.math.abs(diff)} vs. sem. pasada"
+                },
+                color = trendColor(trend),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Icon(
+                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (expanded) "Ocultar detalle" else "Ver detalle",
+                tint = FpTextDim,
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(8.dp))
+            Row {
+                Text("GRUPO", color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("ESTA", color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
+                Text("PASADA", color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
+            }
+            summary.groups
+                .sortedWith(compareBy({ MUSCLE_GROUPS.indexOf(it.group).let { i -> if (i < 0) 99 else i } }, { it.group }))
+                .forEach { g ->
+                    val groupTrend = Progress.trend(g.setsThisWeek.toDouble(), g.setsLastWeek.toDouble())
+                    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(g.group, color = Color.White, modifier = Modifier.weight(1f))
+                        Text(
+                            "${g.setsThisWeek}",
+                            color = if (groupTrend == Trend.DOWN) trendColor(groupTrend) else FpYellow,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier.width(56.dp),
+                            textAlign = TextAlign.End,
+                        )
+                        Text("${g.setsLastWeek}", color = FpTextDim, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
+                    }
+                }
+            if (summary.volumeLastWeek > 0 || summary.volumeThisWeek > 0) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Volumen (ejercicios con peso): ${Fmt.num(summary.volumeThisWeek)} kg esta semana · " +
+                        "${Fmt.num(summary.volumeLastWeek)} kg la pasada",
+                    color = FpTextDim,
+                    fontSize = 12.sp,
+                )
+            }
+        }
+    }
 }

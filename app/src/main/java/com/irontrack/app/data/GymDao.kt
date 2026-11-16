@@ -19,6 +19,9 @@ interface GymDao {
     @Query("SELECT * FROM exercises WHERE id = :id")
     fun observeExercise(id: Long): Flow<ExerciseWithHistory?>
 
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    suspend fun exerciseById(id: Long): Exercise?
+
     @Insert
     suspend fun insertExercise(exercise: Exercise): Long
 
@@ -81,4 +84,22 @@ interface GymDao {
     @Transaction
     @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
     suspend fun allExercisesWithHistory(): List<ExerciseWithHistory>
+
+    // --- Body weight ---
+
+    @Query("SELECT * FROM body_weights ORDER BY epochDay")
+    fun observeBodyWeights(): Flow<List<BodyWeight>>
+
+    @Query("SELECT * FROM body_weights ORDER BY epochDay")
+    suspend fun allBodyWeights(): List<BodyWeight>
+
+    /** Saves the weight of a day, replacing that day's previous entry. */
+    @Query("INSERT OR REPLACE INTO body_weights (epochDay, kg) VALUES (:epochDay, :kg)")
+    suspend fun setBodyWeight(epochDay: Long, kg: Double)
+
+    @Query("DELETE FROM body_weights WHERE epochDay = :epochDay")
+    suspend fun deleteBodyWeight(epochDay: Long)
+
+    @Query("DELETE FROM body_weights")
+    suspend fun deleteAllBodyWeights()
 }

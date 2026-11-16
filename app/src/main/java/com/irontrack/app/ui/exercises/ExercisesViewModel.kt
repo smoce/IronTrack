@@ -9,10 +9,14 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.irontrack.app.data.Backup
 import com.irontrack.app.data.BackupException
-import com.irontrack.app.data.BackupExercise
+import com.irontrack.app.data.BackupData
 import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.domain.ExerciseSummary
+import com.irontrack.app.domain.ExerciseType
+import com.irontrack.app.domain.WeekSummary
+import com.irontrack.app.domain.WeeklySummary
+import java.time.LocalDate
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Progress
 import kotlinx.coroutines.CancellationException
@@ -29,8 +33,9 @@ import java.io.IOException
 import java.time.DayOfWeek
 
 /** A parsed backup waiting for the user to confirm that it replaces the current data. */
-data class ImportPreview(val exercises: List<BackupExercise>) {
-    val sessionCount: Int get() = exercises.sumOf { it.sessions.size }
+data class ImportPreview(val data: BackupData) {
+    val exerciseCount: Int get() = data.exercises.size
+    val sessionCount: Int get() = data.exercises.sumOf { it.sessions.size }
 }
 
 class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
@@ -51,9 +56,14 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
         .map { list -> list.map(Progress::summary) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun add(name: String, group: String, days: Int) {
+    /** This week vs last week, by muscle group; null when there is nothing to compare. */
+    val weekSummary: StateFlow<WeekSummary?> = repository.exercises
+        .map { list -> WeeklySummary.compute(list, LocalDate.now()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun add(name: String, group: String, days: Int, type: ExerciseType) {
         if (name.isBlank()) return
-        viewModelScope.launch { repository.addExercise(name, group, days) }
+        viewModelScope.launch { repository.addExercise(name, group, days, type) }
     }
 
     fun setDayExercises(day: DayOfWeek, ids: Set<Long>) {
@@ -87,14 +97,14 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
     fun readImport(resolver: ContentResolver, uri: Uri) {
         viewModelScope.launch {
             try {
-                val exercises = withContext(Dispatchers.Default) {
+                val data = withContext(Dispatchers.Default) {
                     val text = withContext(Dispatchers.IO) {
                         val input = resolver.openInputStream(uri) ?: throw IOException("No input stream")
                         input.use(Backup::readCapped)
                     }
                     Backup.fromJson(text)
                 }
-                _pendingImport.value = ImportPreview(exercises)
+                _pendingImport.value = ImportPreview(data)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BackupException) {
@@ -111,8 +121,8 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
         _pendingImport.value = null
         viewModelScope.launch {
             _message.value = try {
-                repository.replaceAll(preview.exercises)
-                "Datos importados: ${Fmt.count(preview.exercises.size, "ejercicio", "ejercicios")}"
+                repository.replaceAll(preview.data)
+                "Datos importados: ${Fmt.count(preview.exerciseCount, "ejercicio", "ejercicios")}"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -21,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.irontrack.app.ui.bodyweight.BodyWeightScreen
 import com.irontrack.app.ui.detail.ExerciseDetailScreen
 import com.irontrack.app.ui.exercises.ExercisesScreen
 import com.irontrack.app.ui.components.UpdateBanner
@@ -68,7 +69,11 @@ private fun AppNavigation(repository: com.irontrack.app.data.GymRepository) {
             ExercisesScreen(
                 repository = repository,
                 onOpenExercise = { id -> nav.navigate("exercise/$id") },
+                onOpenBodyWeight = { nav.navigate("bodyweight") },
             )
+        }
+        composable("bodyweight") {
+            BodyWeightScreen(repository = repository, onBack = { nav.popBackStack() })
         }
         composable(
             route = "exercise/{id}",

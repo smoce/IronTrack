@@ -42,11 +42,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Metric
 import com.irontrack.app.domain.Progress
 import com.irontrack.app.domain.RecordEntry
-import com.irontrack.app.domain.RecordType
 import com.irontrack.app.domain.Reference
 import com.irontrack.app.domain.Trend
 import com.irontrack.app.domain.WeekStats
@@ -59,11 +59,12 @@ import com.irontrack.app.ui.theme.FpSurface
 import com.irontrack.app.ui.theme.FpSurfaceHigh
 import com.irontrack.app.ui.theme.FpTextDim
 import com.irontrack.app.ui.theme.FpYellow
+import java.time.LocalDate
 
 private const val CHART_WEEKS = 12
 
 @Composable
-fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>) {
+fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>, type: ExerciseType, bodyWeight: Double?) {
     if (weeks.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
             Text(
@@ -75,7 +76,9 @@ fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>) {
         return
     }
 
-    var metric by rememberSaveable { mutableStateOf(Metric.MAX_WEIGHT) }
+    var selected by rememberSaveable { mutableStateOf(type.primaryMetric) }
+    // The exercise type may have changed since the metric was picked.
+    val metric = if (selected in type.metrics) selected else type.primaryMetric
     var reference by rememberSaveable { mutableStateOf(Reference.PREVIOUS) }
 
     LazyColumn(
@@ -83,20 +86,32 @@ fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            ChipRow(Metric.entries, metric, { it.label }) { metric = it }
+            ChipRow(type.metrics, metric, { it.label(type) }) { selected = it }
         }
-        item { ComparisonCard(weeks, metric, reference) { reference = it } }
-        item { ChartCard(weeks.takeLast(CHART_WEEKS), metric) }
+        item { ComparisonCard(weeks, metric, type, reference) { reference = it } }
+        item {
+            val shown = weeks.takeLast(CHART_WEEKS)
+            LineChartCard(
+                title = "${metric.label(type).uppercase()} · " +
+                    if (shown.size == 1) "ÚLTIMA SEMANA" else "ÚLTIMAS ${shown.size} SEMANAS",
+                dates = shown.map { it.weekStart },
+                values = shown.map(metric::of),
+            )
+        }
+        val oneRm = weeks.last().bestOneRm
+        if (type == ExerciseType.WEIGHT && bodyWeight != null && oneRm > 0) {
+            item { RelativeStrengthCard(oneRm, bodyWeight) }
+        }
         if (records.isNotEmpty()) {
             item { SectionLabel("Récords personales") }
-            item { RecordsCard(records) }
+            item { RecordsCard(records, type) }
         }
         item { SectionLabel("Semana a semana") }
         val rows = weeks.reversed()
         items(rows.size) { i ->
             val week = rows[i]
             val prev = rows.getOrNull(i + 1)
-            WeekRow(week, prev, metric)
+            WeekRow(week, prev, metric, type)
         }
     }
 }
@@ -126,6 +141,7 @@ private fun <T> ChipRow(options: List<T>, selected: T, label: (T) -> String, onS
 private fun ComparisonCard(
     weeks: List<WeekStats>,
     metric: Metric,
+    type: ExerciseType,
     reference: Reference,
     onReference: (Reference) -> Unit,
 ) {
@@ -148,7 +164,7 @@ private fun ComparisonCard(
             Column(Modifier.weight(1f)) {
                 Text(Fmt.week(current.weekStart).uppercase(), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "${Fmt.num(currentValue)} ${metric.unit}",
+                    metric.format(currentValue, type),
                     color = FpYellow,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Black,
@@ -162,7 +178,7 @@ private fun ComparisonCard(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    refValue?.let { "${Fmt.num(it)} ${metric.unit}" } ?: "—",
+                    refValue?.let { metric.format(it, type) } ?: "—",
                     color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -171,7 +187,7 @@ private fun ComparisonCard(
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TrendBadge(trend, refValue?.let { currentValue - it }, metric.unit)
+            TrendBadge(trend, refValue?.let { currentValue - it }, metric.unit(type))
             if (pct != null) {
                 Text(
                     "  ${if (pct >= 0) "+" else "−"}${Fmt.num(kotlin.math.abs(pct))} %",
@@ -198,9 +214,10 @@ private fun ComparisonCard(
     }
 }
 
+/** Line chart of [values] over [dates] (same size, ascending), with a title. Also used for body weight. */
 @Composable
-private fun ChartCard(weeks: List<WeekStats>, metric: Metric) {
-    val values = weeks.map(metric::of)
+fun LineChartCard(title: String, dates: List<LocalDate>, values: List<Double>) {
+    if (values.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(color = FpTextDim, fontSize = 10.sp)
 
@@ -208,8 +225,7 @@ private fun ChartCard(weeks: List<WeekStats>, metric: Metric) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
     ) {
         Text(
-            "${metric.label.uppercase()} · " +
-                if (weeks.size == 1) "ÚLTIMA SEMANA" else "ÚLTIMAS ${weeks.size} SEMANAS",
+            title,
             color = FpTextDim,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -258,11 +274,11 @@ private fun ChartCard(weeks: List<WeekStats>, metric: Metric) {
                 drawCircle(FpYellow, radius = 4.dp.toPx(), center = Offset(x(i), y(v)))
             }
 
-            // X-axis labels: first and last week
-            val first = measurer.measure(Fmt.short(weeks.first().weekStart), labelStyle)
+            // X-axis labels: first and last date
+            val first = measurer.measure(Fmt.short(dates.first()), labelStyle)
             drawText(first, topLeft = Offset((x(0) - first.size.width / 2).coerceAtLeast(leftPad), size.height - first.size.height))
-            if (weeks.size > 1) {
-                val last = measurer.measure(Fmt.short(weeks.last().weekStart), labelStyle)
+            if (dates.size > 1) {
+                val last = measurer.measure(Fmt.short(dates.last()), labelStyle)
                 drawText(last, topLeft = Offset(size.width - last.size.width, size.height - last.size.height))
             }
         }
@@ -288,7 +304,7 @@ internal fun niceRange(rawMin: Double, rawMax: Double): Pair<Double, Double> {
 }
 
 @Composable
-private fun WeekRow(week: WeekStats, previous: WeekStats?, metric: Metric) {
+private fun WeekRow(week: WeekStats, previous: WeekStats?, metric: Metric, type: ExerciseType) {
     val value = metric.of(week)
     val prevValue = previous?.let(metric::of)
     val trend = Progress.trend(value, prevValue)
@@ -299,16 +315,17 @@ private fun WeekRow(week: WeekStats, previous: WeekStats?, metric: Metric) {
         Column(Modifier.weight(1f)) {
             Text(Fmt.week(week.weekStart), style = MaterialTheme.typography.titleMedium)
             Text(
-                "${week.trainingDays} día(s) · ${week.totalSets} series · ${week.totalReps} reps",
+                "${Fmt.count(week.trainingDays, "día", "días")} · ${Fmt.count(week.totalSets, "serie", "series")} · " +
+                    if (type == ExerciseType.TIME) Fmt.duration(week.totalReps) else "${week.totalReps} reps",
                 color = FpTextDim,
                 fontSize = 12.sp,
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text("${Fmt.num(value)} ${metric.unit}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp)
+            Text(metric.format(value, type), color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp)
             if (prevValue != null) {
                 Text(
-                    "${trendSymbol(trend)} ${Fmt.signed(value - prevValue)}",
+                    "${trendSymbol(trend)} ${Fmt.signed(value - prevValue)}" + if (metric.unit(type) == "s") " s" else "",
                     color = trendColor(trend),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -319,7 +336,7 @@ private fun WeekRow(week: WeekStats, previous: WeekStats?, metric: Metric) {
 }
 
 @Composable
-private fun RecordsCard(records: List<RecordEntry>) {
+private fun RecordsCard(records: List<RecordEntry>, type: ExerciseType) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(vertical = 6.dp),
     ) {
@@ -331,16 +348,28 @@ private fun RecordsCard(records: List<RecordEntry>) {
                 Text("🏆", fontSize = 18.sp)
                 Spacer(Modifier.padding(start = 12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(record.type.label, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(record.type.label(type), color = Color.White, fontWeight = FontWeight.Bold)
                     Text(Fmt.day(record.day), color = FpTextDim, fontSize = 12.sp)
                 }
-                Text(recordValue(record), color = FpYellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Text(record.type.format(record.value, type), color = FpYellow, fontWeight = FontWeight.Black, fontSize = 16.sp)
             }
         }
     }
 }
 
-fun recordValue(record: RecordEntry): String = when (record.type) {
-    RecordType.REPS -> "${record.value.toInt()} reps"
-    else -> "${Fmt.num(record.value)} ${record.type.unit}"
+/** Latest week's estimated 1RM divided by the user's body weight. */
+@Composable
+private fun RelativeStrengthCard(oneRm: Double, bodyWeight: Double) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
+    ) {
+        Text("FUERZA RELATIVA", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("${Fmt.num(oneRm / bodyWeight)} ×", color = FpYellow, fontSize = 32.sp, fontWeight = FontWeight.Black)
+        Text(
+            "Tu 1RM estimado de la última semana (${Fmt.num(oneRm)} kg) entre tu peso corporal (${Fmt.num(bodyWeight)} kg).",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+        )
+    }
 }

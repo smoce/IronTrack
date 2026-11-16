@@ -1,6 +1,7 @@
 package com.irontrack.app.data
 
 import androidx.room.withTransaction
+import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Validation
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
@@ -13,18 +14,30 @@ class GymRepository(private val db: GymDatabase) {
 
     fun exercise(id: Long): Flow<ExerciseWithHistory?> = dao.observeExercise(id)
 
+    val bodyWeights: Flow<List<BodyWeight>> = dao.observeBodyWeights()
+
     /** Returns the new id, or null if the sanitized name is empty. */
-    suspend fun addExercise(name: String, muscleGroup: String, days: Int): Long? {
+    suspend fun addExercise(name: String, muscleGroup: String, days: Int, type: ExerciseType): Long? {
         val clean = Validation.name(name).ifEmpty { return null }
         return dao.insertExercise(
-            Exercise(name = clean, muscleGroup = Validation.name(muscleGroup), days = Validation.days(days)),
+            Exercise(
+                name = clean,
+                muscleGroup = Validation.name(muscleGroup),
+                days = Validation.days(days),
+                type = type.name,
+            ),
         )
     }
 
-    suspend fun editExercise(exercise: Exercise, name: String, muscleGroup: String, days: Int) {
+    suspend fun editExercise(exercise: Exercise, name: String, muscleGroup: String, days: Int, type: ExerciseType) {
         val clean = Validation.name(name).ifEmpty { return }
         dao.updateExercise(
-            exercise.copy(name = clean, muscleGroup = Validation.name(muscleGroup), days = Validation.days(days)),
+            exercise.copy(
+                name = clean,
+                muscleGroup = Validation.name(muscleGroup),
+                days = Validation.days(days),
+                type = type.name,
+            ),
         )
     }
 
@@ -51,15 +64,33 @@ class GymRepository(private val db: GymDatabase) {
             val current = dao.setsForSession(sessionId)
             val previous = dao.previousSessionSets(exerciseId, epochDay)
             val template = previous.getOrNull(current.size) ?: current.lastOrNull() ?: previous.lastOrNull()
+            val type = ExerciseType.of(dao.exerciseById(exerciseId)?.type)
             dao.insertSet(
                 WorkSet(
                     sessionId = sessionId,
                     position = (current.maxOfOrNull { it.position } ?: -1) + 1,
-                    reps = template?.reps ?: DEFAULT_REPS,
-                    weight = template?.weight ?: DEFAULT_WEIGHT,
+                    reps = template?.reps ?: type.defaultReps,
+                    weight = template?.weight ?: type.defaultWeight,
                 ),
             )
         }
+    }
+
+    /**
+     * Appends every set of the previous session to [day], as pending (not done) sets, so a
+     * routine can be repeated with one tap. Returns how many sets were copied.
+     */
+    suspend fun copyPreviousSession(exerciseId: Long, day: LocalDate): Int = db.withTransaction {
+        val epochDay = day.toEpochDay()
+        val previous = dao.previousSessionSets(exerciseId, epochDay)
+        if (previous.isEmpty()) return@withTransaction 0
+        val sessionId = dao.findSession(exerciseId, epochDay)?.id
+            ?: dao.insertSession(ExerciseSession(exerciseId = exerciseId, epochDay = epochDay))
+        var position = (dao.setsForSession(sessionId).maxOfOrNull { it.position } ?: -1) + 1
+        previous.forEach { set ->
+            dao.insertSet(WorkSet(sessionId = sessionId, position = position++, reps = set.reps, weight = set.weight))
+        }
+        previous.size
     }
 
     /** Saves the day's note, creating the session if needed and dropping it when it ends up empty. */
@@ -95,16 +126,34 @@ class GymRepository(private val db: GymDatabase) {
         if (session.note.isBlank() && dao.countSets(sessionId) == 0) dao.deleteSessionById(sessionId)
     }
 
+    /** Saves the body weight of [day] (one entry per day). Out-of-range values are clamped. */
+    suspend fun setBodyWeight(day: LocalDate, kg: Double) {
+        val clean = Validation.bodyWeight(kg) ?: return
+        dao.setBodyWeight(day.toEpochDay(), clean)
+    }
+
+    suspend fun deleteBodyWeight(day: LocalDate) = dao.deleteBodyWeight(day.toEpochDay())
+
     /** The whole database as a backup JSON document. */
-    suspend fun exportJson(): String = Backup.toJson(Backup.fromHistory(dao.allExercisesWithHistory()))
+    suspend fun exportJson(): String = Backup.toJson(
+        BackupData(Backup.fromHistory(dao.allExercisesWithHistory()), Backup.fromBodyWeights(dao.allBodyWeights())),
+    )
 
     /** Replaces ALL data with the backup's contents, atomically. */
-    suspend fun replaceAll(exercises: List<BackupExercise>) {
+    suspend fun replaceAll(data: BackupData) {
         db.withTransaction {
             dao.deleteAllExercises()
-            exercises.forEach { ex ->
+            dao.deleteAllBodyWeights()
+            data.bodyWeights.forEach { dao.setBodyWeight(it.day.toEpochDay(), it.kg) }
+            data.exercises.forEach { ex ->
                 val exerciseId = dao.insertExercise(
-                    Exercise(name = ex.name, muscleGroup = ex.muscleGroup, createdAt = ex.createdAt, days = ex.days),
+                    Exercise(
+                        name = ex.name,
+                        muscleGroup = ex.muscleGroup,
+                        createdAt = ex.createdAt,
+                        days = ex.days,
+                        type = ex.type,
+                    ),
                 )
                 ex.sessions.forEach { s ->
                     val sessionId = dao.insertSession(
@@ -120,8 +169,4 @@ class GymRepository(private val db: GymDatabase) {
         }
     }
 
-    companion object {
-        const val DEFAULT_REPS = 10
-        const val DEFAULT_WEIGHT = 20.0
-    }
 }

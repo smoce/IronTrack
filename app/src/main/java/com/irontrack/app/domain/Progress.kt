@@ -16,23 +16,44 @@ data class WeekStats(
     val bestOneRm: Double,
     val totalSets: Int,
     val totalReps: Int,
+    /** Most reps (or seconds, for timed exercises) in a single set. */
+    val bestSetReps: Int,
     val trainingDays: Int,
 )
 
 enum class Trend { UP, DOWN, SAME, NONE }
 
-enum class Metric(val label: String, val unit: String) {
-    MAX_WEIGHT("Peso máx.", "kg"),
-    ONE_RM("1RM estimado", "kg"),
-    VOLUME("Volumen", "kg"),
-    REPS("Reps totales", "reps"),
+enum class Metric {
+    MAX_WEIGHT,
+    ONE_RM,
+    VOLUME,
+    REPS,
+    /** Best single set: most reps, or longest time. */
+    BEST_SET,
     ;
+
+    fun label(type: ExerciseType): String = when (this) {
+        MAX_WEIGHT -> if (type == ExerciseType.BODYWEIGHT) "Lastre máx." else "Peso máx."
+        ONE_RM -> "1RM estimado"
+        VOLUME -> "Volumen"
+        REPS -> if (type == ExerciseType.TIME) "Tiempo total" else "Reps totales"
+        BEST_SET -> if (type == ExerciseType.TIME) "Mejor tiempo" else "Mejor serie"
+    }
+
+    /** "kg", "reps" or "s" (seconds, formatted as a duration by [format]). */
+    fun unit(type: ExerciseType): String = when (this) {
+        MAX_WEIGHT, ONE_RM, VOLUME -> "kg"
+        REPS, BEST_SET -> if (type == ExerciseType.TIME) "s" else "reps"
+    }
+
+    fun format(value: Double, type: ExerciseType): String = Fmt.value(value, unit(type))
 
     fun of(week: WeekStats): Double = when (this) {
         MAX_WEIGHT -> week.maxWeight
         ONE_RM -> week.bestOneRm
         VOLUME -> week.volume
         REPS -> week.totalReps.toDouble()
+        BEST_SET -> week.bestSetReps.toDouble()
     }
 }
 
@@ -48,7 +69,12 @@ data class ExerciseSummary(
     val previousWeek: WeekStats?,
     val lastDay: LocalDate?,
 ) {
-    val trend: Trend get() = Progress.trend(lastWeek?.maxWeight, previousWeek?.maxWeight)
+    val type: ExerciseType get() = ExerciseType.of(exercise.type)
+
+    /** The type's headline metric for the latest week (max weight, best set or best time). */
+    val headline: Double? get() = lastWeek?.let(type.primaryMetric::of)
+
+    val trend: Trend get() = Progress.trend(headline, previousWeek?.let(type.primaryMetric::of))
 }
 
 object Progress {
@@ -84,6 +110,7 @@ object Progress {
                     bestOneRm = sets.maxOf { epley(it.weight, it.reps) },
                     totalSets = sets.size,
                     totalReps = sets.sumOf { it.reps },
+                    bestSetReps = sets.maxOf { it.reps },
                     trainingDays = entries.map { it.first }.distinct().size,
                 )
             }

@@ -8,6 +8,7 @@ import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.data.SessionWithSets
 import com.irontrack.app.data.WorkSet
+import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Progress
 import com.irontrack.app.domain.RecordEntry
 import com.irontrack.app.domain.Records
@@ -24,6 +25,9 @@ import java.time.LocalDate
 data class DetailState(
     val loaded: Boolean = false,
     val exercise: Exercise? = null,
+    val type: ExerciseType = ExerciseType.WEIGHT,
+    /** Latest body weight on or before the selected day, for relative strength. */
+    val bodyWeight: Double? = null,
     val day: LocalDate = LocalDate.now(),
     val sets: List<WorkSet> = emptyList(),
     /** The selected day's note. */
@@ -45,7 +49,12 @@ class ExerciseDetailViewModel(
 
     private val day = MutableStateFlow(LocalDate.now())
 
-    val state: StateFlow<DetailState> = combine(repository.exercise(exerciseId), day) { item, d ->
+    val state: StateFlow<DetailState> = combine(
+        repository.exercise(exerciseId),
+        day,
+        repository.bodyWeights,
+    ) { item, d, weights ->
+        val type = ExerciseType.of(item?.exercise?.type)
         val sessions = item?.sessions.orEmpty()
             .filter { it.sets.isNotEmpty() || it.session.note.isNotBlank() }
             .map { it.copy(sets = it.sets.sortedBy(WorkSet::position)) }
@@ -55,14 +64,16 @@ class ExerciseDetailViewModel(
         DetailState(
             loaded = true,
             exercise = item?.exercise,
+            type = type,
+            bodyWeight = weights.lastOrNull { it.epochDay <= epoch }?.kg,
             day = d,
             sets = current?.sets.orEmpty(),
             note = current?.session?.note.orEmpty(),
             previous = sessions.firstOrNull { it.session.epochDay < epoch && it.sets.isNotEmpty() },
             weeks = Progress.weekly(sessions),
             sessions = sessions,
-            records = Records.all(sessions),
-            newRecords = Records.beatenOn(sessions, d),
+            records = Records.all(sessions, type),
+            newRecords = Records.beatenOn(sessions, d, type),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
 
@@ -91,6 +102,10 @@ class ExerciseDetailViewModel(
         viewModelScope.launch { repository.updateSet(set) }
     }
 
+    fun copyPreviousSession() {
+        viewModelScope.launch { repository.copyPreviousSession(exerciseId, day.value) }
+    }
+
     fun toggleDone(set: WorkSet) = updateSet(set.copy(done = !set.done))
 
     fun setNote(note: String) {
@@ -98,10 +113,10 @@ class ExerciseDetailViewModel(
         viewModelScope.launch { repository.setNote(exerciseId, d, note) }
     }
 
-    fun edit(name: String, group: String, days: Int) {
+    fun edit(name: String, group: String, days: Int, type: ExerciseType) {
         val exercise = state.value.exercise ?: return
         if (name.isBlank()) return
-        viewModelScope.launch { repository.editExercise(exercise, name, group, days) }
+        viewModelScope.launch { repository.editExercise(exercise, name, group, days, type) }
     }
 
     fun delete(onDone: () -> Unit) {

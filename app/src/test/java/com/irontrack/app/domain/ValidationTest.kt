@@ -29,6 +29,16 @@ class ValidationTest {
     }
 
     @Test
+    fun bodyWeightIsRoundedAndClamped() {
+        assertEquals(72.4, Validation.bodyWeight(72.36)!!, 0.0)
+        assertEquals(Validation.MIN_BODY_WEIGHT_KG, Validation.bodyWeight(3.0)!!, 0.0)
+        assertEquals(Validation.MAX_BODY_WEIGHT_KG, Validation.bodyWeight(9_999.0)!!, 0.0)
+        assertEquals(null, Validation.bodyWeight(Double.NaN))
+        assertEquals("TIME", Validation.type("TIME"))
+        assertEquals("WEIGHT", Validation.type("'; DROP TABLE"))
+    }
+
+    @Test
     fun notesKeepLineBreaksButNoOtherControlCharacters() {
         assertEquals("línea 1\nlínea 2", Validation.note("  línea 1\r\nlínea 2\u0000\t "))
         assertEquals(Validation.MAX_NOTE_LENGTH, Validation.note("x".repeat(2_000)).length)

@@ -10,11 +10,19 @@ object Fmt {
     val locale: Locale = Locale.forLanguageTag("es-ES")
     private val symbols = DecimalFormatSymbols(locale)
 
-    /** 62,5 · 1.250 */
     /** "1 ejercicio", "3 ejercicios". */
     fun count(n: Int, singular: String, plural: String): String = "$n ${if (n == 1) singular else plural}"
 
+    /** 62,5 · 1.250 */
     fun num(value: Double): String = DecimalFormat("#,##0.##", symbols).format(value)
+
+    /** "45 s", "1:30 min". */
+    fun duration(seconds: Int): String =
+        if (seconds < 60) "$seconds s" else "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')} min"
+
+    /** A value with its unit; "s" is shown as a duration. */
+    fun value(value: Double, unit: String): String =
+        if (unit == "s") duration(value.toInt()) else "${num(value)} $unit"
 
     /** Value for editable fields (no thousands separator). */
     fun input(value: Double): String = DecimalFormat("0.##", symbols).format(value)

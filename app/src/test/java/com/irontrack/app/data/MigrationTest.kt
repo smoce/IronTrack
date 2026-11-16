@@ -55,6 +55,22 @@ class MigrationTest {
     }
 
     @Test
+    fun migrateFromVersion3() {
+        createSchema(3)
+        conn.execSQL("INSERT INTO exercises (id, name, muscleGroup, createdAt, days) VALUES (1, 'Press banca', 'Pecho', 0, 5)")
+        conn.execSQL("INSERT INTO sessions (id, exerciseId, epochDay, note) VALUES (1, 1, 20000, 'nota')")
+        conn.execSQL("INSERT INTO sets (id, sessionId, position, reps, weight, done) VALUES (1, 1, 0, 8, 62.5, 0)")
+
+        migrate(from = 3)
+
+        assertSchema(latestVersion)
+        assertEquals(listOf("5|WEIGHT"), query("SELECT days, type FROM exercises"))
+        assertEquals(listOf("1|1|20000|nota"), query("SELECT id, exerciseId, epochDay, note FROM sessions"))
+        assertEquals(listOf("1|1|0|8|62.5|0"), query("SELECT id, sessionId, position, reps, weight, done FROM sets"))
+        assertEquals(listOf("0"), query("SELECT COUNT(*) FROM body_weights"))
+    }
+
+    @Test
     fun migrateFromVersion2() {
         createSchema(2)
         conn.execSQL("INSERT INTO exercises (id, name, muscleGroup, createdAt, days) VALUES (1, 'Press banca', 'Pecho', 0, 5)")
@@ -63,7 +79,7 @@ class MigrationTest {
         migrate(from = 2)
 
         assertSchema(latestVersion)
-        assertEquals(listOf("5"), query("SELECT days FROM exercises"))
+        assertEquals(listOf("5|WEIGHT"), query("SELECT days, type FROM exercises"))
         assertKeptSessionAndSet()
     }
 

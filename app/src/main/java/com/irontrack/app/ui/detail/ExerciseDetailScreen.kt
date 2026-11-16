@@ -70,10 +70,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.data.SessionWithSets
 import com.irontrack.app.data.WorkSet
+import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Progress
 import com.irontrack.app.domain.RecordEntry
 import com.irontrack.app.domain.RecordType
+import com.irontrack.app.domain.Records
 import com.irontrack.app.domain.Validation
 import com.irontrack.app.ui.components.SectionLabel
 import com.irontrack.app.ui.components.StepperField
@@ -87,6 +89,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 private const val WEIGHT_STEP = 2.5
+private const val TIME_STEP = 5.0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,7 +115,9 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                         state.exercise?.let {
                             val days = com.irontrack.app.domain.WeekDays.label(it.days)
                             Text(
-                                it.muscleGroup.uppercase() + (days?.let { d -> "  ·  $d" } ?: ""),
+                                it.muscleGroup.uppercase() +
+                                (if (state.type != ExerciseType.WEIGHT) "  ·  ${state.type.label.uppercase()}" else "") +
+                                (days?.let { d -> "  ·  $d" } ?: ""),
                                 color = FpYellow, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                     }
@@ -146,8 +151,8 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                 !state.loaded -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = FpYellow) }
                 state.exercise == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Ejercicio no encontrado", color = FpTextDim) }
                 tab == 0 -> WorkoutTab(state, vm)
-                tab == 1 -> ProgressTab(state.weeks, state.records)
-                else -> HistoryTab(state.sessions, onOpenDay = { vm.goTo(it); tab = 0 })
+                tab == 1 -> ProgressTab(state.weeks, state.records, state.type, state.bodyWeight)
+                else -> HistoryTab(state.sessions, state.type, onOpenDay = { vm.goTo(it); tab = 0 })
             }
         }
     }
@@ -174,8 +179,9 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                 initialName = ex.name,
                 initialGroup = ex.muscleGroup,
                 initialDays = ex.days,
+                initialType = state.type,
                 onDismiss = { editing = false },
-                onConfirm = { name, group, days -> vm.edit(name, group, days); editing = false },
+                onConfirm = { name, group, days, type -> vm.edit(name, group, days, type); editing = false },
             )
         }
     }
@@ -191,14 +197,29 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
         item { DaySelector(state.day, state.isToday, vm::previousDay, vm::nextDay) }
 
         if (state.newRecords.isNotEmpty()) {
-            item(key = "records") { NewRecordsCard(state.newRecords) }
+            item(key = "records") { NewRecordsCard(state.newRecords, state.type) }
         }
 
         state.previous?.let { prev ->
-            item { PreviousSessionCard(prev) }
+            item { PreviousSessionCard(prev, state.type) }
         }
 
         if (state.sets.isEmpty()) {
+            state.previous?.let { prev ->
+                item(key = "copy") {
+                    OutlinedButton(
+                        onClick = vm::copyPreviousSession,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = FpYellow),
+                    ) {
+                        Text(
+                            "REPETIR SESIÓN ANTERIOR (${Fmt.count(prev.sets.size, "serie", "series").uppercase()})",
+                            fontWeight = FontWeight.Black,
+                        )
+                    }
+                }
+            }
             item {
                 Text(
                     "No hay series registradas este día. Pulsa «+ SERIE» para empezar y toca el número de cada serie al completarla.",
@@ -208,13 +229,20 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
             }
         }
 
+        // The set that holds a record beaten today gets a trophy.
         val recordWeight = state.newRecords.firstOrNull { it.type == RecordType.MAX_WEIGHT }?.value
+        val recordReps = state.newRecords.firstOrNull { it.type == RecordType.REPS }?.value
         itemsIndexed(state.sets, key = { _, s -> s.id }) { index, set ->
+            val counted = set.done && set.reps > 0
             SetCard(
                 number = index + 1,
                 set = set,
+                type = state.type,
                 previous = state.previous?.sets?.getOrNull(index),
-                isRecord = recordWeight != null && set.done && set.reps > 0 && set.weight >= recordWeight - 0.001,
+                isRecord = counted && (
+                    (recordWeight != null && set.weight >= recordWeight - 0.001) ||
+                        (recordReps != null && set.reps >= recordReps)
+                    ),
                 onChange = vm::updateSet,
                 onToggleDone = { vm.toggleDone(set) },
                 onDelete = { vm.removeSet(set) },
@@ -244,7 +272,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
         }
 
         if (state.sets.isNotEmpty()) {
-            item { DayTotals(state.sets) }
+            item { DayTotals(state.sets, state.type) }
         }
 
         item(key = "note-${state.day}") { NoteField(state.day, state.note, vm::setNote) }
@@ -252,7 +280,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
 }
 
 @Composable
-private fun NewRecordsCard(records: List<RecordEntry>) {
+private fun NewRecordsCard(records: List<RecordEntry>, type: ExerciseType) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -262,7 +290,7 @@ private fun NewRecordsCard(records: List<RecordEntry>) {
     ) {
         Text("🏆 ¡NUEVO RÉCORD!", color = FpBlack, fontWeight = FontWeight.Black, fontSize = 16.sp)
         records.forEach { record ->
-            Text("${record.type.label}: ${recordValue(record)}", color = FpBlack, fontWeight = FontWeight.Medium)
+            Text("${record.type.label(type)}: ${record.type.format(record.value, type)}", color = FpBlack, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -319,7 +347,7 @@ private fun DaySelector(day: LocalDate, isToday: Boolean, onPrev: () -> Unit, on
 }
 
 @Composable
-private fun PreviousSessionCard(prev: SessionWithSets) {
+private fun PreviousSessionCard(prev: SessionWithSets, type: ExerciseType) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -335,7 +363,7 @@ private fun PreviousSessionCard(prev: SessionWithSets) {
             letterSpacing = 1.sp,
         )
         Spacer(Modifier.height(4.dp))
-        Text(prev.sets.joinToString("  ·  ") { "${it.reps}×${Fmt.num(it.weight)}" } + " kg", color = Color.White)
+        Text(prev.sets.joinToString("  ·  ") { type.formatSet(it.reps, it.weight) }, color = Color.White)
         if (prev.session.note.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text("📝 ${prev.session.note}", color = FpTextDim, fontSize = 13.sp)
@@ -347,6 +375,7 @@ private fun PreviousSessionCard(prev: SessionWithSets) {
 private fun SetCard(
     number: Int,
     set: WorkSet,
+    type: ExerciseType,
     previous: WorkSet?,
     isRecord: Boolean,
     onChange: (WorkSet) -> Unit,
@@ -387,7 +416,8 @@ private fun SetCard(
                 Text("🏆", fontSize = 14.sp)
             }
             if (previous != null) {
-                val diff = set.weight - previous.weight
+                // Weight exercises compare kg; bodyweight and timed ones compare reps / seconds.
+                val diff = if (type == ExerciseType.WEIGHT) set.weight - previous.weight else (set.reps - previous.reps).toDouble()
                 val color = when {
                     diff > 0.001 -> com.irontrack.app.ui.theme.ProgressGreen
                     diff < -0.001 -> com.irontrack.app.ui.theme.ProgressRed
@@ -405,21 +435,23 @@ private fun SetCard(
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StepperField(
-                label = "REPS",
+                label = if (type == ExerciseType.TIME) "SEG" else "REPS",
                 value = set.reps.toDouble(),
-                step = 1.0,
+                step = if (type == ExerciseType.TIME) TIME_STEP else 1.0,
                 decimals = false,
                 max = Validation.MAX_REPS.toDouble(),
                 onValueChange = { onChange(set.copy(reps = it.toInt())) },
             )
-            StepperField(
-                label = "KG",
-                value = set.weight,
-                step = WEIGHT_STEP,
-                decimals = true,
-                max = Validation.MAX_WEIGHT_KG,
-                onValueChange = { onChange(set.copy(weight = it)) },
-            )
+            if (type != ExerciseType.TIME) {
+                StepperField(
+                    label = if (type == ExerciseType.BODYWEIGHT) "+KG" else "KG",
+                    value = set.weight,
+                    step = WEIGHT_STEP,
+                    decimals = true,
+                    max = Validation.MAX_WEIGHT_KG,
+                    onValueChange = { onChange(set.copy(weight = it)) },
+                )
+            }
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Delete, contentDescription = "Quitar serie", tint = FpTextDim)
@@ -428,20 +460,32 @@ private fun SetCard(
 }
 
 @Composable
-private fun DayTotals(sets: List<WorkSet>) {
+private fun DayTotals(sets: List<WorkSet>, type: ExerciseType) {
     // Only sets ticked as done count, like in Progress.
     val valid = sets.filter { it.done && it.reps > 0 }
-    val volume = valid.sumOf { it.reps * it.weight }
-    val max = valid.maxOfOrNull { it.weight } ?: 0.0
-    val oneRm = valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0
+    val best = valid.maxOfOrNull { it.reps } ?: 0
+    val total = valid.sumOf { it.reps }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FpSurface).padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         Stat("HECHAS", "${sets.count { it.done }}/${sets.size}")
-        Stat("MÁX", "${Fmt.num(max)} kg")
-        Stat("1RM EST.", "${Fmt.num(oneRm)} kg")
-        Stat("VOLUMEN", "${Fmt.num(volume)} kg")
+        when (type) {
+            ExerciseType.WEIGHT -> {
+                Stat("MÁX", "${Fmt.num(valid.maxOfOrNull { it.weight } ?: 0.0)} kg")
+                Stat("1RM EST.", "${Fmt.num(valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0)} kg")
+                Stat("VOLUMEN", "${Fmt.num(valid.sumOf { it.reps * it.weight })} kg")
+            }
+            ExerciseType.BODYWEIGHT -> {
+                Stat("REPS", "$total")
+                Stat("MEJOR SERIE", "$best")
+                Stat("LASTRE MÁX", "${Fmt.num(valid.maxOfOrNull { it.weight } ?: 0.0)} kg")
+            }
+            ExerciseType.TIME -> {
+                Stat("TOTAL", Fmt.duration(total))
+                Stat("MEJOR", Fmt.duration(best))
+            }
+        }
     }
 }
 
@@ -454,7 +498,7 @@ fun Stat(label: String, value: String) {
 }
 
 @Composable
-private fun HistoryTab(sessions: List<SessionWithSets>, onOpenDay: (LocalDate) -> Unit) {
+private fun HistoryTab(sessions: List<SessionWithSets>, type: ExerciseType, onOpenDay: (LocalDate) -> Unit) {
     if (sessions.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
             Text("Todavía no hay sesiones registradas.", color = FpTextDim)
@@ -484,14 +528,19 @@ private fun HistoryTab(sessions: List<SessionWithSets>, onOpenDay: (LocalDate) -
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Fmt.day(date), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        Progress.countedSets(s).maxOfOrNull { it.weight }?.let { max ->
-                            Text("máx ${Fmt.num(max)} kg", color = FpYellow, fontWeight = FontWeight.Bold)
+                        Records.dayValue(s, if (type == ExerciseType.WEIGHT) RecordType.MAX_WEIGHT else RecordType.REPS)?.let { best ->
+                            val label = when (type) {
+                                ExerciseType.WEIGHT -> "máx ${Fmt.num(best)} kg"
+                                ExerciseType.BODYWEIGHT -> "mejor ${best.toInt()} reps"
+                                ExerciseType.TIME -> "mejor ${Fmt.duration(best.toInt())}"
+                            }
+                            Text(label, color = FpYellow, fontWeight = FontWeight.Bold)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
                     s.sets.forEachIndexed { i, set ->
                         Text(
-                            (if (set.done) "✓ " else "○ ") + "Serie ${i + 1}:  ${set.reps} reps × ${Fmt.num(set.weight)} kg",
+                            (if (set.done) "✓ " else "○ ") + "Serie ${i + 1}:  ${type.formatSet(set.reps, set.weight)}",
                             color = if (set.done) FpTextDim else FpSurfaceHigh,
                             fontSize = 14.sp,
                         )
