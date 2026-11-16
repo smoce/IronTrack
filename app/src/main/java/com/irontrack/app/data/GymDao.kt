@@ -1,0 +1,70 @@
+package com.irontrack.app.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface GymDao {
+
+    @Transaction
+    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
+    fun observeExercisesWithHistory(): Flow<List<ExerciseWithHistory>>
+
+    @Transaction
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    fun observeExercise(id: Long): Flow<ExerciseWithHistory?>
+
+    @Insert
+    suspend fun insertExercise(exercise: Exercise): Long
+
+    @Update
+    suspend fun updateExercise(exercise: Exercise)
+
+    @Update
+    suspend fun updateExercises(exercises: List<Exercise>)
+
+    @Delete
+    suspend fun deleteExercise(exercise: Exercise)
+
+    @Query("SELECT * FROM sessions WHERE exerciseId = :exerciseId AND epochDay = :epochDay LIMIT 1")
+    suspend fun findSession(exerciseId: Long, epochDay: Long): ExerciseSession?
+
+    @Insert
+    suspend fun insertSession(session: ExerciseSession): Long
+
+    @Query("DELETE FROM sessions WHERE id = :sessionId")
+    suspend fun deleteSessionById(sessionId: Long)
+
+    @Query("SELECT * FROM sets WHERE sessionId = :sessionId ORDER BY position")
+    suspend fun setsForSession(sessionId: Long): List<WorkSet>
+
+    /** Sets of the most recent non-empty session before the given day. */
+    @Query(
+        """
+        SELECT * FROM sets WHERE sessionId = (
+            SELECT s.id FROM sessions s
+            WHERE s.exerciseId = :exerciseId AND s.epochDay < :epochDay
+              AND EXISTS (SELECT 1 FROM sets w WHERE w.sessionId = s.id)
+            ORDER BY s.epochDay DESC LIMIT 1
+        ) ORDER BY position
+        """,
+    )
+    suspend fun previousSessionSets(exerciseId: Long, epochDay: Long): List<WorkSet>
+
+    @Query("SELECT COUNT(*) FROM sets WHERE sessionId = :sessionId")
+    suspend fun countSets(sessionId: Long): Int
+
+    @Insert
+    suspend fun insertSet(set: WorkSet): Long
+
+    @Update
+    suspend fun updateSet(set: WorkSet)
+
+    @Delete
+    suspend fun deleteSet(set: WorkSet)
+}

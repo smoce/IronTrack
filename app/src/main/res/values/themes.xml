@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.IronTrack" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fp_black</item>
+        <item name="android:statusBarColor">@color/fp_black</item>
+        <item name="android:navigationBarColor">@color/fp_black</item>
+        <item name="android:colorAccent">@color/fp_yellow</item>
+    </style>
+</resources>

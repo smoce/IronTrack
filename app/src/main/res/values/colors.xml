@@ -1,0 +1,5 @@
+<resources>
+    <!-- Palette inspired by Fitness Park: bright yellow + black -->
+    <color name="fp_yellow">#FFDD00</color>
+    <color name="fp_black">#000000</color>
+</resources>

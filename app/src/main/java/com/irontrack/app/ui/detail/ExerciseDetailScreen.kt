@@ -1,0 +1,411 @@
+package com.irontrack.app.ui.detail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.irontrack.app.data.GymRepository
+import com.irontrack.app.data.SessionWithSets
+import com.irontrack.app.data.WorkSet
+import com.irontrack.app.domain.Fmt
+import com.irontrack.app.domain.Progress
+import com.irontrack.app.ui.components.SectionLabel
+import com.irontrack.app.ui.components.StepperField
+import com.irontrack.app.ui.exercises.AddExerciseDialog
+import com.irontrack.app.ui.theme.FpBlack
+import com.irontrack.app.ui.theme.FpSurface
+import com.irontrack.app.ui.theme.FpSurfaceHigh
+import com.irontrack.app.ui.theme.FpTextDim
+import com.irontrack.app.ui.theme.FpYellow
+import java.time.LocalDate
+
+private const val WEIGHT_STEP = 2.5
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: () -> Unit) {
+    val vm: ExerciseDetailViewModel = viewModel(factory = ExerciseDetailViewModel.factory(repository, exerciseId))
+    val state by vm.state.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = FpBlack,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            state.exercise?.name.orEmpty(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        state.exercise?.let {
+                            val days = com.irontrack.app.domain.WeekDays.label(it.days)
+                            Text(
+                                it.muscleGroup.uppercase() + (days?.let { d -> "  ·  $d" } ?: ""),
+                                color = FpYellow, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, contentDescription = "Editar") }
+                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Eliminar") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = FpBlack),
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            TabRow(selectedTabIndex = tab, containerColor = FpBlack, contentColor = FpYellow) {
+                listOf("ENTRENO", "PROGRESO", "HISTORIAL").forEachIndexed { i, title ->
+                    Tab(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        text = { Text(title, fontWeight = FontWeight.Black) },
+                        selectedContentColor = FpYellow,
+                        unselectedContentColor = FpTextDim,
+                    )
+                }
+            }
+            when {
+                !state.loaded -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = FpYellow) }
+                state.exercise == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Ejercicio no encontrado", color = FpTextDim) }
+                tab == 0 -> WorkoutTab(state, vm)
+                tab == 1 -> ProgressTab(state.weeks)
+                else -> HistoryTab(state.sessions, onOpenDay = { vm.goTo(it); tab = 0 })
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = FpSurface,
+            title = { Text("¿Eliminar ${state.exercise?.name}?") },
+            text = { Text("Se borrará también todo su historial de series.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; vm.delete(onBack) }) {
+                    Text("ELIMINAR", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("CANCELAR", color = FpTextDim) } },
+        )
+    }
+
+    if (editing) {
+        state.exercise?.let { ex ->
+            AddExerciseDialog(
+                title = "Editar ejercicio",
+                initialName = ex.name,
+                initialGroup = ex.muscleGroup,
+                initialDays = ex.days,
+                onDismiss = { editing = false },
+                onConfirm = { name, group, days -> vm.edit(name, group, days); editing = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { DaySelector(state.day, state.isToday, vm::previousDay, vm::nextDay) }
+
+        state.previous?.let { prev ->
+            item { PreviousSessionCard(prev) }
+        }
+
+        if (state.sets.isEmpty()) {
+            item {
+                Text(
+                    "No hay series registradas este día. Pulsa «+ SERIE» para empezar.",
+                    color = FpTextDim,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+        }
+
+        itemsIndexed(state.sets, key = { _, s -> s.id }) { index, set ->
+            SetCard(
+                number = index + 1,
+                set = set,
+                previous = state.previous?.sets?.getOrNull(index),
+                onChange = vm::updateSet,
+                onDelete = { vm.removeSet(set) },
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = vm::removeLastSet,
+                    enabled = state.sets.isNotEmpty(),
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FpYellow),
+                ) { Text("− SERIE", fontWeight = FontWeight.Black) }
+                Button(
+                    onClick = vm::addSet,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FpYellow, contentColor = FpBlack),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("SERIE", fontWeight = FontWeight.Black)
+                }
+            }
+        }
+
+        if (state.sets.isNotEmpty()) {
+            item { DayTotals(state.sets) }
+        }
+    }
+}
+
+@Composable
+private fun DaySelector(day: LocalDate, isToday: Boolean, onPrev: () -> Unit, onNext: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FpSurface).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onPrev) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Día anterior", tint = FpYellow)
+        }
+        Text(
+            Fmt.day(day),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        IconButton(onClick = onNext, enabled = !isToday) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Día siguiente",
+                tint = if (isToday) FpSurfaceHigh else FpYellow,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviousSessionCard(prev: SessionWithSets) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, FpSurfaceHigh, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+    ) {
+        Text(
+            "SESIÓN ANTERIOR · ${Fmt.day(LocalDate.ofEpochDay(prev.session.epochDay)).uppercase()}",
+            color = FpTextDim,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(prev.sets.joinToString("  ·  ") { "${it.reps}×${Fmt.num(it.weight)}" } + " kg", color = Color.White)
+    }
+}
+
+@Composable
+private fun SetCard(
+    number: Int,
+    set: WorkSet,
+    previous: WorkSet?,
+    onChange: (WorkSet) -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(FpSurface)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(44.dp)) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(FpYellow),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("$number", color = FpBlack, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            }
+            if (previous != null) {
+                val diff = set.weight - previous.weight
+                val color = when {
+                    diff > 0.001 -> com.irontrack.app.ui.theme.ProgressGreen
+                    diff < -0.001 -> com.irontrack.app.ui.theme.ProgressRed
+                    else -> FpTextDim
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (kotlin.math.abs(diff) < 0.001) "=" else Fmt.signed(diff),
+                    color = color,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepperField(
+                label = "REPS",
+                value = set.reps.toDouble(),
+                step = 1.0,
+                decimals = false,
+                onValueChange = { onChange(set.copy(reps = it.toInt())) },
+            )
+            StepperField(
+                label = "KG",
+                value = set.weight,
+                step = WEIGHT_STEP,
+                decimals = true,
+                onValueChange = { onChange(set.copy(weight = it)) },
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Filled.Delete, contentDescription = "Quitar serie", tint = FpTextDim)
+        }
+    }
+}
+
+@Composable
+private fun DayTotals(sets: List<WorkSet>) {
+    val valid = sets.filter { it.reps > 0 }
+    val volume = valid.sumOf { it.reps * it.weight }
+    val max = valid.maxOfOrNull { it.weight } ?: 0.0
+    val oneRm = valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FpSurface).padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        Stat("SERIES", "${sets.size}")
+        Stat("MÁX", "${Fmt.num(max)} kg")
+        Stat("1RM EST.", "${Fmt.num(oneRm)} kg")
+        Stat("VOLUMEN", "${Fmt.num(volume)} kg")
+    }
+}
+
+@Composable
+fun Stat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, color = FpYellow, fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text(label, color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun HistoryTab(sessions: List<SessionWithSets>, onOpenDay: (LocalDate) -> Unit) {
+    if (sessions.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
+            Text("Todavía no hay sesiones registradas.", color = FpTextDim)
+        }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        var lastWeek: LocalDate? = null
+        sessions.forEach { s ->
+            val date = LocalDate.ofEpochDay(s.session.epochDay)
+            val week = Progress.weekStart(date)
+            if (week != lastWeek) {
+                lastWeek = week
+                item(key = "w-$week") { SectionLabel(Fmt.week(week)) }
+            }
+            item(key = s.session.id) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(FpSurface)
+                        .clickable { onOpenDay(date) }
+                        .padding(14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(Fmt.day(date), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text(
+                            "máx ${Fmt.num(s.sets.maxOf { it.weight })} kg",
+                            color = FpYellow,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    s.sets.forEachIndexed { i, set ->
+                        Text("Serie ${i + 1}:  ${set.reps} reps × ${Fmt.num(set.weight)} kg", color = FpTextDim, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
