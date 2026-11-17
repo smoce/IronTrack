@@ -50,7 +50,8 @@ jobs:
       - name: Write release notes
         # One line per change since the previous release, in English and Spanish. In each commit
         # body, "- " bullets are the English notes and the bullets after an "ES:" line the Spanish
-        # ones; a commit without bullets contributes its subject. The notes are published with the
+        # ones; a commit without bullets contributes its subject, one marked "[no notes]" nothing.
+        # The notes are published with the
         # release and baked into the APK (assets/whatsnew.txt): the app shows them once after
         # updating, in its language. "<!-- es -->" separates both parts (hidden on GitHub).
         run: |
@@ -65,6 +66,8 @@ jobs:
           english, spanish = [], []
           for entry in filter(None, (e.strip() for e in out.split("\x1e"))):
               subject, _, body = entry.partition("\x1f")
+              if "[no notes]" in entry:
+                  continue  # technical commits (CI, tooling) stay out of the app's notes
               sections = {"en": [], "es": []}
               current = "en"
               for line in body.splitlines():
