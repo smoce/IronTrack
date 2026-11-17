@@ -1,5 +1,6 @@
 package com.irontrack.app.update
 
+import com.irontrack.app.domain.JsonGuard
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -29,10 +30,15 @@ object ReleaseParser {
     private val TAG_PATTERN = Regex("""v1\.(\d{1,9})""")
     private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
 
-    fun parse(json: String, repo: String): ReleaseInfo? = try {
-        parseOrThrow(JSONObject(json), repo)
-    } catch (e: JSONException) {
-        null
+    fun parse(json: String, repo: String): ReleaseInfo? {
+        if (!JsonGuard.isSafe(json)) return null // see JsonGuard: hostile nesting would crash the app
+        return try {
+            parseOrThrow(JSONObject(json), repo)
+        } catch (e: JSONException) {
+            null
+        } catch (e: StackOverflowError) {
+            null
+        }
     }
 
     private fun parseOrThrow(release: JSONObject, repo: String): ReleaseInfo? {

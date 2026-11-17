@@ -1,6 +1,7 @@
 package com.irontrack.app.data
 
 import com.irontrack.app.domain.ExerciseType
+import com.irontrack.app.domain.JsonGuard
 import com.irontrack.app.domain.Validation
 import com.irontrack.app.domain.tr
 import org.json.JSONArray
@@ -149,6 +150,8 @@ object Backup {
     /** Parses and sanitizes a backup. Throws [BackupException] if the file is not a valid backup. */
     fun fromJson(text: String): BackupData {
         if (text.length > MAX_BYTES) throw BackupException(tr("El archivo es demasiado grande."))
+        // Android's org.json recurses without limit: a deeply nested file would crash the app.
+        if (!JsonGuard.isSafe(text)) throw BackupException(tr("El archivo está dañado o no es una copia de IronTrack."))
         try {
             val root = JSONObject(text)
             if (root.optString("format") != FORMAT) throw BackupException(tr("No es una copia de IronTrack."))
@@ -172,6 +175,9 @@ object Backup {
             throw BackupException(tr("El archivo está dañado o no es una copia de IronTrack."), e)
         } catch (e: DateTimeParseException) {
             throw BackupException(tr("La copia contiene una fecha no válida."), e)
+        } catch (e: StackOverflowError) {
+            // Second line of defence behind JsonGuard: never crash on a hostile file.
+            throw BackupException(tr("El archivo está dañado o no es una copia de IronTrack."), e)
         }
     }
 

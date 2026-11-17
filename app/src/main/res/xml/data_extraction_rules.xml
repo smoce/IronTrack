@@ -2,9 +2,10 @@
 <!--
     Android 12+ backup rules. Only the workout database is backed up / transferred;
     nothing else in the app sandbox (caches, preferences, files) leaves the device.
+    Cloud backups are skipped unless the device encrypts them end to end (screen lock set).
 -->
 <data-extraction-rules>
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="database" path="." />
     </cloud-backup>
     <device-transfer>

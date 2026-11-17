@@ -69,8 +69,11 @@ class Updater(private val app: Application) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    @Volatile
     private var lastCheck = Long.MIN_VALUE / 2
-    private var downloadedApk: File? = null
+    /** The verified APK and the release it belongs to, kept to retry the install. */
+    @Volatile
+    private var downloaded: Pair<File, ReleaseInfo>? = null
 
     private val enabled = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0
 
@@ -90,9 +93,15 @@ class Updater(private val app: Application) {
     fun retry() {
         if (job?.isActive == true) return
         val state = _state.value
-        val apk = downloadedApk
-        if (state is UpdateState.ReadyToInstall && apk != null && apk.isFile) {
-            job = scope.launch { runCatchingUpdate { install(apk, state.version, state.notes) } }
+        val pending = downloaded
+        if (state is UpdateState.ReadyToInstall && pending != null && pending.first.isFile) {
+            job = scope.launch {
+                runCatchingUpdate {
+                    // The file waited on disk since it was checked: check it again before installing.
+                    verify(pending.first, pending.second)
+                    install(pending.first, state.version, state.notes)
+                }
+            }
         } else {
             checkAndInstall()
         }
@@ -149,7 +158,7 @@ class Updater(private val app: Application) {
             runCatchingUpdate {
                 _state.value = UpdateState.Downloading(release.versionName, release.notes)
                 val apk = download(release)
-                downloadedApk = apk
+                downloaded = apk to release
                 install(apk, release.versionName, release.notes)
             }
         }
@@ -190,7 +199,6 @@ class Updater(private val app: Application) {
         val conn = open(release.apkUrl)
         try {
             if (conn.responseCode != HttpsURLConnection.HTTP_OK) throw IOException("HTTP ${conn.responseCode}")
-            val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
             conn.inputStream.use { input ->
                 file.outputStream().use { output ->
@@ -200,31 +208,50 @@ class Updater(private val app: Application) {
                         if (read < 0) break
                         total += read
                         if (total > release.size) throw IOException("APK larger than announced")
-                        digest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                     }
                 }
             }
-            if (total != release.size) throw IOException("APK size mismatch")
-            val actual = ReleaseParser.hex(digest.digest())
-            if (actual != release.sha256) throw IOException("APK checksum mismatch")
+            verify(file, release)
         } catch (e: Exception) {
             file.delete()
             throw e
         } finally {
             conn.disconnect()
         }
-
-        @Suppress("DEPRECATION") // the flags overload needs API 33
-        val info = app.packageManager.getPackageArchiveInfo(file.path, 0)
-            ?: throw IOException("Not a valid APK")
-        if (info.packageName != app.packageName ||
-            PackageInfoCompat.getLongVersionCode(info) != release.versionCode
-        ) {
-            file.delete()
-            throw IOException("APK does not match the release")
-        }
         return file
+    }
+
+    /**
+     * Checks a downloaded APK against its release: exact size, SHA-256, package name and
+     * version code. Throws (and deletes the file) if anything differs.
+     */
+    private fun verify(file: File, release: ReleaseInfo) {
+        try {
+            if (file.length() != release.size) throw IOException("APK size mismatch")
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            if (ReleaseParser.hex(digest.digest()) != release.sha256) throw IOException("APK checksum mismatch")
+
+            @Suppress("DEPRECATION") // the flags overload needs API 33
+            val info = app.packageManager.getPackageArchiveInfo(file.path, 0)
+                ?: throw IOException("Not a valid APK")
+            if (info.packageName != app.packageName ||
+                PackageInfoCompat.getLongVersionCode(info) != release.versionCode
+            ) {
+                throw IOException("APK does not match the release")
+            }
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
     }
 
     private fun install(apk: File, version: String, notes: String) {

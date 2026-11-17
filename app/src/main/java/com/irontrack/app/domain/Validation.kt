@@ -24,13 +24,23 @@ object Validation {
     /** Mask with only the 7 weekday bits. */
     private const val ALL_DAYS_MASK = 0b111_1111
 
-    /** Removes control characters (newlines, tabs, NUL…), trims and caps the length. */
+    /**
+     * Invisible characters that reorder or hide text (bidirectional overrides/isolates, marks,
+     * BOM). They can make a name read differently from what it contains, so they are removed.
+     * Zero-width joiners stay: emoji sequences need them.
+     */
+    private fun isHiddenControl(c: Char): Boolean =
+        c in '\u202A'..'\u202E' || c in '\u2066'..'\u2069' || c == '\u200E' || c == '\u200F' ||
+            c == '\u061C' || c == '\uFEFF'
+
+    /** Removes control characters (newlines, tabs, NUL, bidi overrides…), trims and caps the length. */
     fun name(raw: String): String =
-        raw.filterNot(Char::isISOControl).trim().take(MAX_NAME_LENGTH)
+        raw.filterNot { it.isISOControl() || isHiddenControl(it) }.trim().take(MAX_NAME_LENGTH)
 
     /** Like [name] but keeps line breaks: removes other control characters, trims and caps the length. */
     fun note(raw: String): String =
-        raw.replace("\r\n", "\n").filter { it == '\n' || !it.isISOControl() }.trim().take(MAX_NOTE_LENGTH)
+        raw.replace("\r\n", "\n").filter { it == '\n' || !(it.isISOControl() || isHiddenControl(it)) }
+            .trim().take(MAX_NOTE_LENGTH)
 
     fun reps(raw: Int): Int = raw.coerceIn(0, MAX_REPS)
 
