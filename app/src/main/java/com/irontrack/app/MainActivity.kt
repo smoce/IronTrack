@@ -1,9 +1,21 @@
 package com.irontrack.app
 
 import android.graphics.Color
+import com.irontrack.app.update.UpdateState
+import com.irontrack.app.ui.theme.Motion
+import androidx.compose.runtime.remember
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import com.irontrack.app.domain.tr
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -56,7 +68,8 @@ class MainActivity : ComponentActivity() {
         val info = packageManager.getPackageInfo(packageName, 0)
         val versionCode = PackageInfoCompat.getLongVersionCode(info)
         val versionName = info.versionName.orEmpty()
-        val notes = WhatsNew.clean(runCatching { assets.open("whatsnew.txt").bufferedReader().use { it.readText() } }.getOrNull())
+        val bundled = runCatching { assets.open("whatsnew.txt").bufferedReader().use { it.readText() } }.getOrNull()
+        val notes = WhatsNew.clean(bundled?.let { WhatsNew.section(it, app.settings.language.value) })
         val showOnStart = savedInstanceState == null && WhatsNew.shouldShow(
             lastSeen = app.settings.lastSeenVersion,
             current = versionCode,
@@ -75,15 +88,25 @@ class MainActivity : ComponentActivity() {
                         onShowWhatsNew = if (notes != null) ({ whatsNewOpen = true }) else null,
                     )
                     val updateState by app.updater.state.collectAsStateWithLifecycle()
-                    UpdateBanner(
-                        state = updateState,
-                        onRetry = app.updater::retry,
-                        onDismiss = app.updater::dismiss,
+                    val bannerVisible = updateState !is UpdateState.Idle && updateState !is UpdateState.Installing
+                    // Keep showing the last visible state while the banner slides away.
+                    var shownState by remember { mutableStateOf(updateState) }
+                    if (bannerVisible) shownState = updateState
+                    AnimatedVisibility(
+                        visible = bannerVisible,
+                        enter = slideInVertically(Motion.standard()) { it } + fadeIn(Motion.standard()),
+                        exit = slideOutVertically(Motion.standard()) { it } + fadeOut(Motion.fast()),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(12.dp),
-                    )
+                    ) {
+                        UpdateBanner(
+                            state = shownState,
+                            onRetry = app.updater::retry,
+                            onDismiss = app.updater::dismiss,
+                        )
+                    }
                 }
                 if (whatsNewOpen && notes != null) {
                     WhatsNewDialog(versionName, notes) {
@@ -107,23 +130,32 @@ private fun WhatsNewDialog(versionName: String, notes: String, onDismiss: () -> 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FpSurface,
-        title = { Text("Novedades de la versión $versionName") },
+        title = { Text(tr("Novedades de la versión %s", versionName)) },
         text = {
             Text(notes, color = FpTextDim, modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("ENTENDIDO", color = FpYellow, fontWeight = FontWeight.Black) }
+            TextButton(onClick = onDismiss) { Text(tr("ENTENDIDO"), color = FpYellow, fontWeight = FontWeight.Black) }
         },
     )
 }
 
 @Composable
 private fun AppNavigation(app: IronTrackApp, versionName: String, onShowWhatsNew: (() -> Unit)?) {
+    val activity = LocalActivity.current ?: return
     val repository = app.repository
     val nav = rememberNavController()
     // Screens read the weight unit when they are composed; going back recomposes them,
     // so a unit change in Settings is picked up everywhere.
-    NavHost(navController = nav, startDestination = "exercises") {
+    NavHost(
+        navController = nav,
+        startDestination = "exercises",
+        // New screens slide in from the right over a slight fade; going back reverses it.
+        enterTransition = { slideInHorizontally(Motion.standard()) { it / 4 } + fadeIn(Motion.standard()) },
+        exitTransition = { slideOutHorizontally(Motion.standard()) { -it / 8 } + fadeOut(Motion.fast()) },
+        popEnterTransition = { slideInHorizontally(Motion.standard()) { -it / 8 } + fadeIn(Motion.standard()) },
+        popExitTransition = { slideOutHorizontally(Motion.standard()) { it / 4 } + fadeOut(Motion.fast()) },
+    ) {
         composable("exercises") {
             ExercisesScreen(
                 repository = repository,
@@ -140,6 +172,8 @@ private fun AppNavigation(app: IronTrackApp, versionName: String, onShowWhatsNew
                 settings = app.settings,
                 versionName = versionName,
                 onShowWhatsNew = onShowWhatsNew,
+                // Rebuilds every screen in the new language; the back stack is kept.
+                onLanguageChanged = { activity.recreate() },
                 onBack = { nav.popBackStack() },
             )
         }

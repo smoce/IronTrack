@@ -1,6 +1,12 @@
 package com.irontrack.app.ui.exercises
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.irontrack.app.ui.theme.Motion
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import com.irontrack.app.domain.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -168,25 +174,25 @@ fun ExercisesScreen(
                 title = { BrandTitle() },
                 actions = {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Más opciones")
+                        Icon(Icons.Filled.MoreVert, contentDescription = tr("Más opciones"))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = FpSurfaceHigh) {
                         DropdownMenuItem(
-                            text = { Text("Peso corporal") },
+                            text = { Text(tr("Peso corporal")) },
                             onClick = {
                                 menuOpen = false
                                 onOpenBodyWeight()
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Exportar datos") },
+                            text = { Text(tr("Exportar datos")) },
                             onClick = {
                                 menuOpen = false
                                 exportLauncher.launch("irontrack-${LocalDate.now()}.json")
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Importar datos") },
+                            text = { Text(tr("Importar datos")) },
                             onClick = {
                                 menuOpen = false
                                 // Cloud providers often report JSON files as text or generic binary.
@@ -194,7 +200,7 @@ fun ExercisesScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Ajustes") },
+                            text = { Text(tr("Ajustes")) },
                             onClick = {
                                 menuOpen = false
                                 onOpenSettings()
@@ -211,7 +217,7 @@ fun ExercisesScreen(
                 containerColor = FpYellow,
                 contentColor = FpBlack,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("EJERCICIO", fontWeight = FontWeight.Black) },
+                text = { Text(tr("EJERCICIO"), fontWeight = FontWeight.Black) },
             )
         },
     ) { padding ->
@@ -234,8 +240,8 @@ fun ExercisesScreen(
                 }
                 list.isEmpty() -> EmptyState(
                     emoji = "🏋️",
-                    title = "Aún no hay ejercicios",
-                    text = "Pulsa «+ EJERCICIO» para añadir tu primer ejercicio y asignarlo a los días de tu rutina.",
+                    title = tr("Aún no hay ejercicios"),
+                    text = tr("Pulsa «+ EJERCICIO» para añadir tu primer ejercicio y asignarlo a los días de tu rutina."),
                 )
                 else -> {
                     val visible = if (selectedDay == null) list
@@ -252,9 +258,9 @@ fun ExercisesScreen(
                     if (visible.isEmpty() && selectedDay != null) {
                         EmptyState(
                             emoji = "😴",
-                            title = "Día de descanso",
-                            text = "No hay ejercicios asignados al ${WeekDays.name(selectedDay).lowercase()}.",
-                            action = "AÑADIR EJERCICIOS A ESTE DÍA",
+                            title = tr("Día de descanso"),
+                            text = tr("No hay ejercicios asignados al %s.", WeekDays.nameInSentence(selectedDay)),
+                            action = tr("AÑADIR EJERCICIOS A ESTE DÍA"),
                             onAction = { showAssign = true },
                         )
                     } else {
@@ -314,20 +320,23 @@ fun ExercisesScreen(
         AlertDialog(
             onDismissRequest = vm::cancelImport,
             containerColor = FpSurface,
-            title = { Text("¿Importar copia de seguridad?") },
+            title = { Text(tr("¿Importar copia de seguridad?")) },
             text = {
                 Text(
-                    "La copia contiene ${Fmt.count(preview.exerciseCount, "ejercicio", "ejercicios")} y " +
-                        "${Fmt.count(preview.sessionCount, "sesión", "sesiones")}.\n\n" +
-                        "Sustituirá TODOS tus datos actuales. Si quieres conservarlos, expórtalos antes.",
+                    tr(
+                        "La copia contiene %s y %s.",
+                        Fmt.count(preview.exerciseCount, tr("ejercicio"), tr("ejercicios")),
+                        Fmt.count(preview.sessionCount, tr("sesión"), tr("sesiones")),
+                    ) + "\n\n" +
+                        tr("Sustituirá TODOS tus datos actuales. Si quieres conservarlos, expórtalos antes."),
                 )
             },
             confirmButton = {
                 TextButton(onClick = vm::confirmImport) {
-                    Text("IMPORTAR", color = MaterialTheme.colorScheme.error)
+                    Text(tr("IMPORTAR"), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = vm::cancelImport) { Text("CANCELAR", color = FpTextDim) } },
+            dismissButton = { TextButton(onClick = vm::cancelImport) { Text(tr("CANCELAR"), color = FpTextDim) } },
         )
     }
 
@@ -335,14 +344,14 @@ fun ExercisesScreen(
         AlertDialog(
             onDismissRequest = { toDelete = null },
             containerColor = FpSurface,
-            title = { Text("¿Eliminar ${exercise.name}?") },
-            text = { Text("Se borrará también todo su historial de series.") },
+            title = { Text(tr("¿Eliminar %s?", exercise.name)) },
+            text = { Text(tr("Se borrará también todo su historial de series.")) },
             confirmButton = {
                 TextButton(onClick = { vm.delete(exercise); toDelete = null }) {
-                    Text("ELIMINAR", color = MaterialTheme.colorScheme.error)
+                    Text(tr("ELIMINAR"), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("CANCELAR", color = FpTextDim) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(tr("CANCELAR"), color = FpTextDim) } },
         )
     }
 }
@@ -359,7 +368,7 @@ private fun DayPicker(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        DayPill("TODOS", selected == ALL_DAYS, dot = false, hasItems = true, Modifier.weight(1.7f)) { onSelect(ALL_DAYS) }
+        DayPill(tr("TODOS"), selected == ALL_DAYS, dot = false, hasItems = true, Modifier.weight(1.7f)) { onSelect(ALL_DAYS) }
         WeekDays.all.forEach { d ->
             DayPill(
                 label = WeekDays.letter(d),
@@ -384,7 +393,7 @@ private fun DayPill(
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) FpYellow else FpSurface)
+            .background(animateColorAsState(if (selected) FpYellow else FpSurface, Motion.fast(), label = "pill").value)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -419,28 +428,28 @@ private fun DayHeader(day: DayOfWeek?, isToday: Boolean, count: Int, onEdit: () 
         Column(Modifier.weight(1f)) {
             Text(
                 when {
-                    day == null -> "Todos los ejercicios"
-                    isToday -> "Hoy · ${WeekDays.name(day)}"
+                    day == null -> tr("Todos los ejercicios")
+                    isToday -> tr("Hoy · %s", WeekDays.name(day))
                     else -> WeekDays.name(day)
                 },
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
-                if (count == 1) "1 ejercicio" else "$count ejercicios",
+                Fmt.count(count, tr("ejercicio"), tr("ejercicios")),
                 color = FpTextDim,
                 fontSize = 13.sp,
             )
         }
         if (day != null && count > 1) {
             TextButton(onClick = onReorder) {
-                Text("ORDENAR", color = FpYellow, fontWeight = FontWeight.Black)
+                Text(tr("ORDENAR"), color = FpYellow, fontWeight = FontWeight.Black)
             }
         }
         if (day != null) {
             TextButton(onClick = onEdit) {
                 Icon(Icons.Filled.Edit, contentDescription = null, tint = FpYellow, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("ORGANIZAR", color = FpYellow, fontWeight = FontWeight.Black)
+                Text(tr("ORGANIZAR"), color = FpYellow, fontWeight = FontWeight.Black)
             }
         }
     }
@@ -466,9 +475,10 @@ private fun ExerciseList(
             exercises.groupBy { it.exercise.muscleGroup }
                 .toSortedMap(compareBy<String>({ groupIndex(it) }, { it }))
                 .forEach { (group, list) ->
-                    item(key = "h-$group") { SectionLabel(group) }
+                    item(key = "h-$group") { SectionLabel(tr(group)) }
                     items(list, key = { it.exercise.id }) { summary ->
                         ExerciseCard(
+                            modifier = Modifier.animateItem(placementSpec = Motion.placement),
                             summary = summary,
                             number = null,
                             showDays = showDays,
@@ -480,7 +490,9 @@ private fun ExerciseList(
                 }
         } else {
             itemsIndexed(exercises, key = { _, it -> it.exercise.id }) { index, summary ->
+                // Reordering and day changes slide the cards into their new places.
                 ExerciseCard(
+                    modifier = Modifier.animateItem(placementSpec = Motion.placement),
                     summary = summary,
                     number = index + 1,
                     showDays = showDays,
@@ -496,6 +508,7 @@ private fun ExerciseList(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExerciseCard(
+    modifier: Modifier = Modifier,
     summary: ExerciseSummary,
     /** Position in the day's routine, or null in the grouped catalog. */
     number: Int?,
@@ -507,7 +520,7 @@ private fun ExerciseCard(
     val last = summary.lastWeek
     val prev = summary.previousWeek
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(14.dp))
@@ -529,10 +542,10 @@ private fun ExerciseCard(
                 Spacer(Modifier.height(2.dp))
                 val subtitle = buildList {
                     // In a day's routine there are no group headers, so show the group on each card.
-                    if (number != null && summary.type != ExerciseType.CARDIO) add(summary.exercise.muscleGroup)
+                    if (number != null && summary.type != ExerciseType.CARDIO) add(tr(summary.exercise.muscleGroup))
                     Equipment.of(summary.exercise.equipment)?.let { add(it.label) }
-                    if (showDays) add(WeekDays.label(summary.exercise.days) ?: "Sin día")
-                    add(summary.lastDay?.let { "Último: ${Fmt.day(it)}" } ?: "Sin registros")
+                    if (showDays) add(WeekDays.label(summary.exercise.days) ?: tr("Sin día"))
+                    add(summary.lastDay?.let { tr("Último: %s", Fmt.day(it)) } ?: tr("Sin registros"))
                 }.joinToString("  ·  ")
                 Text(subtitle, color = FpTextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (doneToday || last != null) {
@@ -544,7 +557,7 @@ private fun ExerciseCard(
                                     .background(ProgressGreen, RoundedCornerShape(50))
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                             ) {
-                                Text("✓ HECHO", color = FpBlack, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                                Text(tr("✓ HECHO"), color = FpBlack, fontWeight = FontWeight.Black, fontSize = 12.sp)
                             }
                         }
                         if (last != null) {
@@ -561,10 +574,10 @@ private fun ExerciseCard(
             if (last != null) {
                 val headline = summary.headline ?: 0.0
                 val (big, caption) = when (summary.type) {
-                    ExerciseType.WEIGHT -> Fmt.num(Units.toDisplay(headline)) to "${Units.symbol.uppercase()} MÁX"
-                    ExerciseType.BODYWEIGHT -> "${headline.toInt()}" to "MEJOR SERIE"
-                    ExerciseType.TIME -> Fmt.duration(headline.toInt()) to "MEJOR TIEMPO"
-                    ExerciseType.CARDIO -> Fmt.duration(headline.toInt()) to "TIEMPO"
+                    ExerciseType.WEIGHT -> Fmt.num(Units.toDisplay(headline)) to tr("%s MÁX", Units.symbol.uppercase())
+                    ExerciseType.BODYWEIGHT -> "${headline.toInt()}" to tr("MEJOR SERIE")
+                    ExerciseType.TIME -> Fmt.duration(headline.toInt()) to tr("MEJOR TIEMPO")
+                    ExerciseType.CARDIO -> Fmt.duration(headline.toInt()) to tr("TIEMPO")
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(big, color = FpYellow, fontSize = 28.sp, fontWeight = FontWeight.Black)
@@ -627,7 +640,7 @@ private fun AssignDayDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FpSurface,
-        title = { Text("Ejercicios del ${WeekDays.name(day).lowercase()}") },
+        title = { Text(tr("Ejercicios del %s", WeekDays.nameInSentence(day))) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 sorted.forEach { ex ->
@@ -648,21 +661,21 @@ private fun AssignDayDialog(
                         )
                         Column {
                             Text(ex.name, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text(ex.muscleGroup, color = FpTextDim, fontSize = 12.sp)
+                            Text(tr(ex.muscleGroup), color = FpTextDim, fontSize = 12.sp)
                         }
                     }
                 }
                 TextButton(onClick = onCreateNew) {
                     Icon(Icons.Filled.Add, contentDescription = null, tint = FpYellow, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("CREAR EJERCICIO NUEVO", color = FpYellow, fontWeight = FontWeight.Bold)
+                    Text(tr("CREAR EJERCICIO NUEVO"), color = FpYellow, fontWeight = FontWeight.Bold)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(checked) }) { Text("GUARDAR", color = FpYellow, fontWeight = FontWeight.Black) }
+            TextButton(onClick = { onConfirm(checked) }) { Text(tr("GUARDAR"), color = FpYellow, fontWeight = FontWeight.Black) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCELAR", color = FpTextDim) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("CANCELAR"), color = FpTextDim) } },
     )
 }
 
@@ -676,7 +689,7 @@ fun AddExerciseDialog(
     initialDays: Int = 0,
     initialType: ExerciseType = ExerciseType.WEIGHT,
     initialEquipment: Equipment? = null,
-    title: String = "Nuevo ejercicio",
+    title: String = tr("Nuevo ejercicio"),
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var group by rememberSaveable { mutableStateOf(initialGroup) }
@@ -710,7 +723,7 @@ fun AddExerciseDialog(
                     value = name,
                     onValueChange = { name = it.filterNot(Char::isISOControl).take(Validation.MAX_NAME_LENGTH) },
                     supportingText = { Text("${name.length}/${Validation.MAX_NAME_LENGTH}") },
-                    label = { Text("Nombre (p. ej. Press banca)") },
+                    label = { Text(tr("Nombre (p. ej. Press banca)")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -721,7 +734,7 @@ fun AddExerciseDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("SE MIDE POR", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(tr("SE MIDE POR"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ExerciseType.entries.forEach { t ->
@@ -729,7 +742,7 @@ fun AddExerciseDialog(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(if (isCardio) "MÁQUINA" else "MATERIAL", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(tr(if (isCardio) "MÁQUINA" else "MATERIAL"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     equipmentOptions.forEach { e ->
@@ -744,16 +757,16 @@ fun AddExerciseDialog(
                 }
                 if (!isCardio) {
                     Spacer(Modifier.height(12.dp))
-                    Text("GRUPO MUSCULAR", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("GRUPO MUSCULAR"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         groups.forEach { g ->
-                            FilterChip(selected = g == shownGroup, onClick = { group = g }, label = { Text(g) }, colors = chipColors)
+                            FilterChip(selected = g == shownGroup, onClick = { group = g }, label = { Text(tr(g)) }, colors = chipColors)
                         }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("DÍAS DE LA RUTINA", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(tr("DÍAS DE LA RUTINA"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     WeekDays.all.forEach { d ->
@@ -779,10 +792,10 @@ fun AddExerciseDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(name, shownGroup, days, type, shownEquipment) }, enabled = name.isNotBlank()) {
-                Text("GUARDAR", color = if (name.isNotBlank()) FpYellow else FpTextDim)
+                Text(tr("GUARDAR"), color = if (name.isNotBlank()) FpYellow else FpTextDim)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCELAR", color = FpTextDim) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("CANCELAR"), color = FpTextDim) } },
     )
 }
 
@@ -798,15 +811,16 @@ private fun WeekSummaryCard(summary: WeekSummary) {
             .clip(RoundedCornerShape(12.dp))
             .background(FpSurface)
             .clickable { expanded = !expanded }
+            .animateContentSize(Motion.standard())
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("ESTA SEMANA", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(tr("ESTA SEMANA"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(
                     buildList {
-                        add(Fmt.count(summary.setsThisWeek, "serie", "series"))
-                        add(Fmt.count(summary.daysThisWeek, "día", "días"))
+                        add(Fmt.count(summary.setsThisWeek, tr("serie"), tr("series")))
+                        add(Fmt.count(summary.daysThisWeek, tr("día"), tr("días")))
                         if (summary.volumeThisWeek > 0) add(Fmt.volume(summary.volumeThisWeek))
                     }.joinToString("  ·  "),
                     color = Color.White,
@@ -815,31 +829,37 @@ private fun WeekSummaryCard(summary: WeekSummary) {
             }
             Text(
                 (summary.setsThisWeek - summary.setsLastWeek).let { diff ->
-                    if (diff == 0) "= que la sem. pasada" else "${trendSymbol(trend)} ${if (diff > 0) "+" else "−"}${kotlin.math.abs(diff)} vs. sem. pasada"
+                    if (diff == 0) {
+                        tr("= que la sem. pasada")
+                    } else {
+                        tr("%s vs. sem. pasada", "${trendSymbol(trend)} ${if (diff > 0) "+" else "−"}${kotlin.math.abs(diff)}")
+                    }
                 },
                 color = trendColor(trend),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
             )
+            val arrow by animateFloatAsState(if (expanded) 180f else 0f, Motion.standard(), label = "arrow")
             Icon(
-                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                contentDescription = if (expanded) "Ocultar detalle" else "Ver detalle",
+                Icons.Filled.KeyboardArrowDown,
+                modifier = Modifier.rotate(arrow),
+                contentDescription = tr(if (expanded) "Ocultar detalle" else "Ver detalle"),
                 tint = FpTextDim,
             )
         }
         if (expanded) {
             Spacer(Modifier.height(8.dp))
             Row {
-                Text("GRUPO", color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("ESTA", color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
-                Text("PASADA", color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
+                Text(tr("GRUPO"), color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(tr("ESTA"), color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp), textAlign = TextAlign.End)
+                Text(tr("PASADA"), color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
             }
             summary.groups
                 .sortedWith(compareBy({ groupIndex(it.group) }, { it.group }))
                 .forEach { g ->
                     val groupTrend = Progress.trend(g.setsThisWeek.toDouble(), g.setsLastWeek.toDouble())
                     Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(g.group, color = Color.White, modifier = Modifier.weight(1f))
+                        Text(tr(g.group), color = Color.White, modifier = Modifier.weight(1f))
                         Text(
                             "${g.setsThisWeek}",
                             color = if (groupTrend == Trend.DOWN) trendColor(groupTrend) else FpYellow,
@@ -853,8 +873,11 @@ private fun WeekSummaryCard(summary: WeekSummary) {
             if (summary.volumeLastWeek > 0 || summary.volumeThisWeek > 0) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Volumen (ejercicios con peso): ${Fmt.volume(summary.volumeThisWeek)} esta semana · " +
-                        "${Fmt.volume(summary.volumeLastWeek)} la pasada",
+                    tr(
+                        "Volumen (ejercicios con peso): %s esta semana · %s la pasada",
+                        Fmt.volume(summary.volumeThisWeek),
+                        Fmt.volume(summary.volumeLastWeek),
+                    ),
                     color = FpTextDim,
                     fontSize = 12.sp,
                 )
@@ -875,7 +898,7 @@ private fun ReorderDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FpSurface,
-        title = { Text("Orden del ${WeekDays.name(day).lowercase()}") },
+        title = { Text(tr("Orden del %s", WeekDays.nameInSentence(day))) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 order.forEachIndexed { i, ex ->
@@ -886,13 +909,13 @@ private fun ReorderDialog(
                         Text("${i + 1}.", color = FpYellow, fontWeight = FontWeight.Black, modifier = Modifier.width(28.dp))
                         Column(Modifier.weight(1f)) {
                             Text(ex.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(ex.muscleGroup, color = FpTextDim, fontSize = 12.sp)
+                            Text(tr(ex.muscleGroup), color = FpTextDim, fontSize = 12.sp)
                         }
                         IconButton(
                             onClick = { order = order.toMutableList().apply { add(i - 1, removeAt(i)) } },
                             enabled = i > 0,
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Subir ${ex.name}", tint = if (i > 0) FpYellow else FpSurfaceHigh)
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = tr("Subir %s", ex.name), tint = if (i > 0) FpYellow else FpSurfaceHigh)
                         }
                         IconButton(
                             onClick = { order = order.toMutableList().apply { add(i + 1, removeAt(i)) } },
@@ -900,7 +923,7 @@ private fun ReorderDialog(
                         ) {
                             Icon(
                                 Icons.Filled.KeyboardArrowDown,
-                                contentDescription = "Bajar ${ex.name}",
+                                contentDescription = tr("Bajar %s", ex.name),
                                 tint = if (i < order.lastIndex) FpYellow else FpSurfaceHigh,
                             )
                         }
@@ -909,8 +932,8 @@ private fun ReorderDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(order.map { it.id }) }) { Text("GUARDAR", color = FpYellow, fontWeight = FontWeight.Black) }
+            TextButton(onClick = { onConfirm(order.map { it.id }) }) { Text(tr("GUARDAR"), color = FpYellow, fontWeight = FontWeight.Black) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCELAR", color = FpTextDim) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("CANCELAR"), color = FpTextDim) } },
     )
 }

@@ -12,7 +12,7 @@ data class ReleaseInfo(
     /** Lowercase hex SHA-256 of the APK. */
     val sha256: String,
     val size: Long,
-    /** What changed: the release body (one line per commit), sanitized and capped. */
+    /** What changed, in English and Spanish (see WhatsNew.section), sanitized and capped. */
     val notes: String,
 )
 
@@ -24,7 +24,7 @@ data class ReleaseInfo(
 object ReleaseParser {
     const val APK_ASSET_NAME = "irontrack.apk"
     const val MAX_APK_BYTES = 100L * 1024 * 1024
-    const val MAX_NOTES_LENGTH = 2_000
+    const val MAX_NOTES_LENGTH = 4_000
 
     private val TAG_PATTERN = Regex("""v1\.(\d{1,9})""")
     private val SHA256_PATTERN = Regex("[0-9a-f]{64}")

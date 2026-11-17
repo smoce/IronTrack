@@ -16,12 +16,12 @@ enum class RecordType {
     ;
 
     fun label(type: ExerciseType): String = when (this) {
-        MAX_WEIGHT -> if (type == ExerciseType.BODYWEIGHT) "Lastre máximo" else "Peso máximo"
-        ONE_RM -> "1RM estimado"
-        VOLUME -> "Volumen en una sesión"
-        REPS -> if (type.isTimed) "Mejor tiempo" else "Reps en una serie"
-        SESSION_TIME -> "Sesión más larga"
-        DISTANCE -> "Distancia en una sesión"
+        MAX_WEIGHT -> if (type == ExerciseType.BODYWEIGHT) tr("Lastre máximo") else tr("Peso máximo")
+        ONE_RM -> tr("1RM estimado")
+        VOLUME -> tr("Volumen en una sesión")
+        REPS -> if (type.isTimed) tr("Mejor tiempo") else tr("Reps en una serie")
+        SESSION_TIME -> tr("Sesión más larga")
+        DISTANCE -> tr("Distancia en una sesión")
     }
 
     fun unit(type: ExerciseType): String = when (this) {

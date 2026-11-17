@@ -83,6 +83,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.navigation:navigation-compose:2.10.2")
+    // Installs the baseline profiles that Compose and AndroidX ship, so the app is compiled ahead
+    // of time for smoother scrolling and animations (Play does this itself; sideloaded APKs need it).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     val room = "2.8.5"
     implementation("androidx.room:room-runtime:$room")

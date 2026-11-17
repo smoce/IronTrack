@@ -2,6 +2,7 @@ package com.irontrack.app.data
 
 import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Validation
+import com.irontrack.app.domain.tr
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -140,26 +141,26 @@ object Backup {
             val read = input.read(buffer)
             if (read < 0) break
             out.write(buffer, 0, read)
-            if (out.size() > MAX_BYTES) throw BackupException("El archivo es demasiado grande.")
+            if (out.size() > MAX_BYTES) throw BackupException(tr("El archivo es demasiado grande."))
         }
         return out.toByteArray().decodeToString()
     }
 
     /** Parses and sanitizes a backup. Throws [BackupException] if the file is not a valid backup. */
     fun fromJson(text: String): BackupData {
-        if (text.length > MAX_BYTES) throw BackupException("El archivo es demasiado grande.")
+        if (text.length > MAX_BYTES) throw BackupException(tr("El archivo es demasiado grande."))
         try {
             val root = JSONObject(text)
-            if (root.optString("format") != FORMAT) throw BackupException("No es una copia de IronTrack.")
+            if (root.optString("format") != FORMAT) throw BackupException(tr("No es una copia de IronTrack."))
             val version = root.optInt("version", -1)
             if (version !in 1..VERSION) {
-                throw BackupException("Esta copia es de una versión más nueva de IronTrack. Actualiza la app.")
+                throw BackupException(tr("Esta copia es de una versión más nueva de IronTrack. Actualiza la app."))
             }
             val list = root.getJSONArray("exercises")
-            if (list.length() > MAX_EXERCISES) throw BackupException("La copia tiene demasiados ejercicios.")
+            if (list.length() > MAX_EXERCISES) throw BackupException(tr("La copia tiene demasiados ejercicios."))
             val exercises = (0 until list.length()).mapNotNull { i -> parseExercise(list.getJSONObject(i)) }
             val weightsJson = root.optJSONArray("bodyWeights") ?: JSONArray()
-            if (weightsJson.length() > MAX_BODY_WEIGHTS) throw BackupException("La copia tiene demasiados registros de peso.")
+            if (weightsJson.length() > MAX_BODY_WEIGHTS) throw BackupException(tr("La copia tiene demasiados registros de peso."))
             val bodyWeights = (0 until weightsJson.length())
                 .mapNotNull { i ->
                     val o = weightsJson.getJSONObject(i)
@@ -168,9 +169,9 @@ object Backup {
                 .distinctBy { it.day }
             return BackupData(exercises, bodyWeights)
         } catch (e: JSONException) {
-            throw BackupException("El archivo está dañado o no es una copia de IronTrack.", e)
+            throw BackupException(tr("El archivo está dañado o no es una copia de IronTrack."), e)
         } catch (e: DateTimeParseException) {
-            throw BackupException("La copia contiene una fecha no válida.", e)
+            throw BackupException(tr("La copia contiene una fecha no válida."), e)
         }
     }
 
@@ -179,7 +180,7 @@ object Backup {
         val name = Validation.name(o.getString("name")).ifEmpty { return null }
         val sessionsJson = o.optJSONArray("sessions") ?: JSONArray()
         if (sessionsJson.length() > MAX_SESSIONS_PER_EXERCISE) {
-            throw BackupException("La copia tiene demasiadas sesiones en «$name».")
+            throw BackupException(tr("La copia tiene demasiadas sesiones en «%s».", name))
         }
         val type = Validation.type(o.optString("type"))
         val sessions = (0 until sessionsJson.length())
@@ -200,7 +201,7 @@ object Backup {
     private fun parseSession(o: JSONObject, exerciseName: String, type: ExerciseType): BackupSession {
         val setsJson = o.optJSONArray("sets") ?: JSONArray()
         if (setsJson.length() > MAX_SETS_PER_SESSION) {
-            throw BackupException("La copia tiene demasiadas series en «$exerciseName».")
+            throw BackupException(tr("La copia tiene demasiadas series en «%s».", exerciseName))
         }
         val sets = (0 until setsJson.length()).map { i ->
             val s = setsJson.getJSONObject(i)

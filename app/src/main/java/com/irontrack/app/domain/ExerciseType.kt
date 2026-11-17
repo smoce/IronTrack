@@ -10,12 +10,14 @@ import com.irontrack.app.data.WorkSet
  * - CARDIO: minutes (stored as seconds in reps) on a cardio machine, plus the machine's
  *   settings (speed, incline, level, distance) in the set's extra columns.
  */
-enum class ExerciseType(val label: String) {
+enum class ExerciseType(private val es: String) {
     WEIGHT("Peso"),
     BODYWEIGHT("Peso corporal"),
     TIME("Tiempo"),
     CARDIO("Cardio"),
     ;
+
+    val label: String get() = tr(es)
 
     /** True when the set's reps field holds seconds. */
     val isTimed: Boolean get() = this == TIME || this == CARDIO
@@ -56,7 +58,7 @@ enum class ExerciseType(val label: String) {
     fun formatSet(set: WorkSet): String = when (this) {
         CARDIO -> buildList {
             add(Fmt.duration(set.reps))
-            if (set.level > 0) add("nivel ${set.level}")
+            if (set.level > 0) add(tr("nivel %s", set.level))
             if (set.speed > 0) add("${Fmt.num(set.speed)} km/h")
             if (set.incline > 0) add("${Fmt.num(set.incline)} %")
             if (set.distance > 0) add("${Fmt.num(set.distance)} km")

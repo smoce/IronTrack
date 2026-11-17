@@ -1,6 +1,7 @@
 package com.irontrack.app.ui.components
 
 import android.content.Intent
+import com.irontrack.app.domain.tr
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,8 @@ import com.irontrack.app.ui.theme.FpBlack
 import com.irontrack.app.ui.theme.FpSurface
 import com.irontrack.app.ui.theme.FpTextDim
 import com.irontrack.app.ui.theme.FpYellow
+import com.irontrack.app.domain.I18n
+import com.irontrack.app.domain.WhatsNew
 import com.irontrack.app.update.UpdateState
 import com.irontrack.app.update.release
 
@@ -45,13 +48,13 @@ fun UpdateBanner(
 ) {
     val context = LocalContext.current
     var showNotes by rememberSaveable { mutableStateOf(false) }
-    val notes = state.release?.second.orEmpty()
+    val notes = WhatsNew.section(state.release?.second.orEmpty(), I18n.language)
     val (message, action) = when (state) {
         UpdateState.Idle, is UpdateState.Installing -> return
-        is UpdateState.Downloading -> "Descargando la versión ${state.version}…" to null
+        is UpdateState.Downloading -> tr("Descargando la versión %s…", state.version) to null
         is UpdateState.NeedsPermission ->
-            "Versión ${state.version} disponible. Permite a IronTrack instalar actualizaciones." to
-                ("PERMITIR" to {
+            tr("Versión %s disponible. Permite a IronTrack instalar actualizaciones.", state.version) to
+                (tr("PERMITIR") to {
                     context.startActivity(
                         Intent(
                             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -59,8 +62,8 @@ fun UpdateBanner(
                         ),
                     )
                 })
-        is UpdateState.ReadyToInstall -> "Versión ${state.version} lista para instalar." to ("INSTALAR" to onRetry)
-        is UpdateState.Failed -> state.message to ("REINTENTAR" to onRetry)
+        is UpdateState.ReadyToInstall -> tr("Versión %s lista para instalar.", state.version) to (tr("INSTALAR") to onRetry)
+        is UpdateState.Failed -> state.message to (tr("REINTENTAR") to onRetry)
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -86,7 +89,7 @@ fun UpdateBanner(
                 Text(text = message, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 if (notes.isNotBlank()) {
                     Text(
-                        "Ver novedades",
+                        tr("Ver novedades"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         textDecoration = TextDecoration.Underline,
@@ -106,10 +109,10 @@ fun UpdateBanner(
         AlertDialog(
             onDismissRequest = { showNotes = false },
             containerColor = FpSurface,
-            title = { Text("Novedades de la versión ${state.release?.first.orEmpty()}") },
+            title = { Text(tr("Novedades de la versión %s", state.release?.first.orEmpty())) },
             text = { Text(notes, color = FpTextDim) },
             confirmButton = {
-                TextButton(onClick = { showNotes = false }) { Text("CERRAR", color = FpYellow) }
+                TextButton(onClick = { showNotes = false }) { Text(tr("CERRAR"), color = FpYellow) }
             },
         )
     }

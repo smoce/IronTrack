@@ -1,10 +1,12 @@
 package com.irontrack.app.domain
 
 /** Unit used to show and type weights. Everything is stored in kilograms. */
-enum class WeightUnit(val label: String, val symbol: String, val perKg: Double, val step: Double) {
+enum class WeightUnit(private val es: String, val symbol: String, val perKg: Double, val step: Double) {
     KG("Kilogramos (kg)", "kg", 1.0, 2.5),
     LB("Libras (lb)", "lb", 2.20462262185, 5.0),
     ;
+
+    val label: String get() = tr(es)
 
     companion object {
         fun of(raw: String?): WeightUnit = entries.firstOrNull { it.name == raw } ?: KG

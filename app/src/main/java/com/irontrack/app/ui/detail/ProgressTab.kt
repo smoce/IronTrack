@@ -1,6 +1,12 @@
 package com.irontrack.app.ui.detail
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import com.irontrack.app.domain.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +75,7 @@ fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>, type: Exerci
     if (weeks.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
             Text(
-                "Registra series y márcalas como hechas (✓) para ver tu progreso semana a semana.",
+                tr("Registra series y márcalas como hechas (✓) para ver tu progreso semana a semana."),
                 color = FpTextDim,
                 textAlign = TextAlign.Center,
             )
@@ -94,7 +100,7 @@ fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>, type: Exerci
             val shown = weeks.takeLast(CHART_WEEKS)
             LineChartCard(
                 title = "${metric.label(type).uppercase()} · " +
-                    if (shown.size == 1) "ÚLTIMA SEMANA" else "ÚLTIMAS ${shown.size} SEMANAS",
+                    if (shown.size == 1) tr("ÚLTIMA SEMANA") else tr("ÚLTIMAS %s SEMANAS", shown.size),
                 dates = shown.map { it.weekStart },
                 // Weights are charted in the chosen unit.
                 values = shown.map { week ->
@@ -107,10 +113,10 @@ fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>, type: Exerci
             item { RelativeStrengthCard(oneRm, bodyWeight) }
         }
         if (records.isNotEmpty()) {
-            item { SectionLabel("Récords personales") }
+            item { SectionLabel(tr("Récords personales")) }
             item { RecordsCard(records, type) }
         }
-        item { SectionLabel("Semana a semana") }
+        item { SectionLabel(tr("Semana a semana")) }
         val rows = weeks.reversed()
         items(rows.size) { i ->
             val week = rows[i]
@@ -159,7 +165,7 @@ private fun ComparisonCard(
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
     ) {
-        Text("COMPARAR CON", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(tr("COMPARAR CON"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Spacer(Modifier.height(6.dp))
         ChipRow(Reference.entries, reference, { it.label }, onReference)
         Spacer(Modifier.height(16.dp))
@@ -203,13 +209,13 @@ private fun ComparisonCard(
         Spacer(Modifier.height(10.dp))
         Text(
             when (trend) {
-                Trend.UP -> "💪 ¡Estás progresando! Sigue así."
-                Trend.SAME -> "Te mantienes. Prueba a subir un poco el peso o las reps."
-                Trend.DOWN -> "Has bajado respecto a esa semana. ¡A recuperar!"
+                Trend.UP -> tr("💪 ¡Estás progresando! Sigue así.")
+                Trend.SAME -> tr("Te mantienes. Prueba a subir un poco el peso o las reps.")
+                Trend.DOWN -> tr("Has bajado respecto a esa semana. ¡A recuperar!")
                 Trend.NONE -> if (weeks.size < 2) {
-                    "Necesitas al menos dos semanas con registros para comparar."
+                    tr("Necesitas al menos dos semanas con registros para comparar.")
                 } else {
-                    "No hay registros tan antiguos para esta comparación."
+                    tr("No hay registros tan antiguos para esta comparación.")
                 }
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -236,6 +242,8 @@ fun LineChartCard(title: String, dates: List<LocalDate>, values: List<Double>) {
             letterSpacing = 1.sp,
         )
         Spacer(Modifier.height(12.dp))
+        val reveal = remember(values) { Animatable(0f) }
+        LaunchedEffect(values) { reveal.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
         Canvas(Modifier.fillMaxWidth().height(180.dp)) {
             val leftPad = 44.dp.toPx()
             val bottomPad = 20.dp.toPx()
@@ -245,7 +253,8 @@ fun LineChartCard(title: String, dates: List<LocalDate>, values: List<Double>) {
 
             val (minV, maxV) = niceRange(values.min(), values.max())
 
-            fun y(v: Double) = topPad + chartH - ((v - minV) / (maxV - minV) * chartH).toFloat()
+            // Points rise from the bottom of the chart to their value while [reveal] goes 0 → 1.
+            fun y(v: Double) = topPad + chartH - ((v - minV) / (maxV - minV) * chartH).toFloat() * reveal.value
             fun x(i: Int) = if (values.size == 1) leftPad + chartW / 2 else leftPad + chartW * i / (values.size - 1)
 
             // Grid lines and Y-axis labels
@@ -319,8 +328,8 @@ private fun WeekRow(week: WeekStats, previous: WeekStats?, metric: Metric, type:
         Column(Modifier.weight(1f)) {
             Text(Fmt.week(week.weekStart), style = MaterialTheme.typography.titleMedium)
             Text(
-                "${Fmt.count(week.trainingDays, "día", "días")} · ${Fmt.count(week.totalSets, "serie", "series")} · " +
-                    if (type == ExerciseType.TIME) Fmt.duration(week.totalReps) else "${week.totalReps} reps",
+                "${Fmt.count(week.trainingDays, tr("día"), tr("días"))} · ${Fmt.count(week.totalSets, tr("serie"), tr("series"))} · " +
+                    if (type.isTimed) Fmt.duration(week.totalReps) else "${week.totalReps} reps",
                 color = FpTextDim,
                 fontSize = 12.sp,
             )
@@ -367,11 +376,11 @@ private fun RelativeStrengthCard(oneRm: Double, bodyWeight: Double) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
     ) {
-        Text("FUERZA RELATIVA", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(tr("FUERZA RELATIVA"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Spacer(Modifier.height(6.dp))
         Text("${Fmt.num(oneRm / bodyWeight)} ×", color = FpYellow, fontSize = 32.sp, fontWeight = FontWeight.Black)
         Text(
-            "Tu 1RM estimado de la última semana (${Fmt.weight(oneRm)}) entre tu peso corporal (${Fmt.bodyWeight(bodyWeight)}).",
+            tr("Tu 1RM estimado de la última semana (%s) entre tu peso corporal (%s).", Fmt.weight(oneRm), Fmt.bodyWeight(bodyWeight)),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp,
         )

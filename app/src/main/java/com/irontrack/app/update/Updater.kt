@@ -1,6 +1,7 @@
 package com.irontrack.app.update
 
 import android.app.Application
+import com.irontrack.app.domain.tr
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -114,7 +115,7 @@ class Updater(private val app: Application) {
                 UpdateState.ReadyToInstall(release.first, release.second)
             else -> {
                 Log.w(TAG, "Install failed: status=$status $message")
-                UpdateState.Failed("No se pudo instalar la actualización")
+                UpdateState.Failed(tr("No se pudo instalar la actualización"))
             }
         }
     }
@@ -161,7 +162,7 @@ class Updater(private val app: Application) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Update failed", e)
-            _state.value = UpdateState.Failed("No se pudo descargar la actualización")
+            _state.value = UpdateState.Failed(tr("No se pudo descargar la actualización"))
         }
     }
 

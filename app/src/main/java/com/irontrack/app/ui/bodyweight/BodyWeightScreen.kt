@@ -1,6 +1,8 @@
 package com.irontrack.app.ui.bodyweight
 
 import androidx.compose.foundation.background
+import com.irontrack.app.ui.theme.Motion
+import com.irontrack.app.domain.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,10 +102,10 @@ fun BodyWeightScreen(repository: GymRepository, onBack: () -> Unit) {
         containerColor = FpBlack,
         topBar = {
             TopAppBar(
-                title = { Text("Peso corporal", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(tr("Peso corporal"), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Volver"))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = FpBlack),
@@ -132,24 +134,28 @@ fun BodyWeightScreen(repository: GymRepository, onBack: () -> Unit) {
                 item {
                     val shown = list.takeLast(CHART_ENTRIES)
                     LineChartCard(
-                        title = "PESO · ÚLTIMOS ${shown.size} REGISTROS",
+                        title = tr("PESO · ÚLTIMOS %s REGISTROS", shown.size),
                         dates = shown.map { LocalDate.ofEpochDay(it.epochDay) },
                         values = shown.map { Units.toDisplay(it.kg) },
                     )
                 }
             }
             if (list.isNotEmpty()) {
-                item { SectionLabel("Historial") }
+                item { SectionLabel(tr("Historial")) }
                 val rows = list.reversed()
                 items(rows, key = { it.epochDay }) { entry ->
                     val index = rows.indexOf(entry)
-                    EntryRow(entry, previous = rows.getOrNull(index + 1), onDelete = { vm.delete(entry) })
+                    Box(Modifier.animateItem(placementSpec = Motion.placement)) {
+                        EntryRow(entry, previous = rows.getOrNull(index + 1), onDelete = { vm.delete(entry) })
+                    }
                 }
             } else {
                 item {
                     Text(
-                        "Registra tu peso de vez en cuando (por ejemplo, una vez por semana, en ayunas) para ver su evolución " +
-                            "y tu fuerza relativa en cada ejercicio.",
+                        tr(
+                            "Registra tu peso de vez en cuando (por ejemplo, una vez por semana, en ayunas) para ver su " +
+                                "evolución y tu fuerza relativa en cada ejercicio.",
+                        ),
                         color = FpTextDim,
                     )
                 }
@@ -166,7 +172,7 @@ private fun TodayCard(initialKg: Double, updating: Boolean, onSave: (Double) -> 
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("HOY", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(tr("HOY"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         StepperField(
             label = Units.symbol.uppercase(),
             value = shown,
@@ -181,7 +187,7 @@ private fun TodayCard(initialKg: Double, updating: Boolean, onSave: (Double) -> 
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = FpYellow, contentColor = FpBlack),
-        ) { Text(if (updating) "ACTUALIZAR PESO DE HOY" else "GUARDAR PESO DE HOY", fontWeight = FontWeight.Black) }
+        ) { Text(tr(if (updating) "ACTUALIZAR PESO DE HOY" else "GUARDAR PESO DE HOY"), fontWeight = FontWeight.Black) }
     }
 }
 
@@ -194,9 +200,9 @@ private fun SummaryCard(entries: List<BodyWeight>) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Change("ACTUAL", Fmt.bodyWeight(latest.kg), null)
-        Change("VS. HACE 1 MES", monthAgo?.let { Fmt.signedValue(latest.kg - it.kg, "kg") } ?: "—", monthAgo?.let { latest.kg - it.kg })
-        Change("VS. INICIO", if (entries.size > 1) Fmt.signedValue(latest.kg - first.kg, "kg") else "—", null)
+        Change(tr("ACTUAL"), Fmt.bodyWeight(latest.kg), null)
+        Change(tr("VS. HACE 1 MES"), monthAgo?.let { Fmt.signedValue(latest.kg - it.kg, "kg") } ?: "—", monthAgo?.let { latest.kg - it.kg })
+        Change(tr("VS. INICIO"), if (entries.size > 1) Fmt.signedValue(latest.kg - first.kg, "kg") else "—", null)
     }
 }
 
@@ -230,7 +236,7 @@ private fun EntryRow(entry: BodyWeight, previous: BodyWeight?, onDelete: () -> U
         }
         Spacer(Modifier.padding(start = 4.dp))
         IconButton(onClick = onDelete) {
-            Icon(Icons.Filled.Delete, contentDescription = "Borrar registro", tint = FpTextDim)
+            Icon(Icons.Filled.Delete, contentDescription = tr("Borrar registro"), tint = FpTextDim)
         }
     }
 }

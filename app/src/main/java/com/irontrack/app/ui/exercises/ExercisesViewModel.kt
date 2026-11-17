@@ -1,6 +1,7 @@
 package com.irontrack.app.ui.exercises
 
 import android.content.ContentResolver
+import com.irontrack.app.domain.tr
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -89,12 +90,12 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
                     val out = resolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
                     out.use { it.write(json.toByteArray()) }
                 }
-                "Copia de seguridad guardada"
+                tr("Copia de seguridad guardada")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Export failed", e)
-                "No se pudo guardar la copia"
+                tr("No se pudo guardar la copia")
             }
         }
     }
@@ -117,7 +118,7 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
                 _message.value = e.message
             } catch (e: Exception) {
                 Log.w(TAG, "Import failed", e)
-                _message.value = "No se pudo leer el archivo"
+                _message.value = tr("No se pudo leer el archivo")
             }
         }
     }
@@ -128,12 +129,12 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
         viewModelScope.launch {
             _message.value = try {
                 repository.replaceAll(preview.data)
-                "Datos importados: ${Fmt.count(preview.exerciseCount, "ejercicio", "ejercicios")}"
+                tr("Datos importados: %s", Fmt.count(preview.exerciseCount, tr("ejercicio"), tr("ejercicios")))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Import failed", e)
-                "No se pudieron importar los datos"
+                tr("No se pudieron importar los datos")
             }
         }
     }

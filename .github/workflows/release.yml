@@ -48,9 +48,11 @@ jobs:
           echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))" >> "$GITHUB_ENV"
 
       - name: Write release notes
-        # One line per change since the previous release: the "- " bullets of each commit body,
-        # or the commit subject when it has none. They are published with the release and baked
-        # into the APK (assets/whatsnew.txt), which the app shows once after updating.
+        # One line per change since the previous release, in English and Spanish. In each commit
+        # body, "- " bullets are the English notes and the bullets after an "ES:" line the Spanish
+        # ones; a commit without bullets contributes its subject. The notes are published with the
+        # release and baked into the APK (assets/whatsnew.txt): the app shows them once after
+        # updating, in its language. "<!-- es -->" separates both parts (hidden on GitHub).
         run: |
           PREVIOUS=$(git describe --tags --abbrev=0 --match 'v1.*' "$GITHUB_SHA^" 2>/dev/null || true)
           mkdir -p app/src/main/assets
@@ -60,17 +62,25 @@ jobs:
           args = ["git", "log", "--no-merges", "--format=%s%x1f%b%x1e"]
           args += [f"{previous}..HEAD"] if previous else ["-1"]
           out = subprocess.run(args, capture_output=True, text=True, check=True).stdout
-          lines = []
+          english, spanish = [], []
           for entry in filter(None, (e.strip() for e in out.split("\x1e"))):
               subject, _, body = entry.partition("\x1f")
-              bullets = []
+              sections = {"en": [], "es": []}
+              current = "en"
               for line in body.splitlines():
-                  if line.startswith("- "):
-                      bullets.append(line.strip())
-                  elif bullets and line.startswith("  ") and line.strip():
-                      bullets[-1] += " " + line.strip()  # wrapped bullet
-              lines += bullets or ["- " + subject.strip()]
-          print("\n".join(lines))
+                  if line.strip().upper() == "ES:":
+                      current = "es"
+                  elif line.startswith("- "):
+                      sections[current].append(line.strip())
+                  elif sections[current] and line.startswith("  ") and line.strip():
+                      sections[current][-1] += " " + line.strip()  # wrapped bullet
+              en = sections["en"] or ["- " + subject.strip()]
+              english += en
+              spanish += sections["es"] or en
+          print("\n".join(english))
+          print()
+          print("<!-- es -->")
+          print("\n".join(spanish))
           PY
           cp notes.md app/src/main/assets/whatsnew.txt
           cat notes.md

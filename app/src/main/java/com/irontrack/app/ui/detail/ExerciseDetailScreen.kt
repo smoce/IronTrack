@@ -1,6 +1,16 @@
 package com.irontrack.app.ui.detail
 
 import androidx.compose.foundation.background
+import com.irontrack.app.ui.theme.Motion
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
+import com.irontrack.app.domain.tr
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +128,7 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                             val days = com.irontrack.app.domain.WeekDays.label(it.days)
                             Text(
                                 listOfNotNull(
-                                    it.muscleGroup.takeIf { _ -> state.type != ExerciseType.CARDIO },
+                                    tr(it.muscleGroup).takeIf { _ -> state.type != ExerciseType.CARDIO },
                                     state.type.label.takeIf { _ -> state.type != ExerciseType.WEIGHT },
                                     state.equipment?.label,
                                     days,
@@ -129,12 +139,12 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Volver"))
                     }
                 },
                 actions = {
-                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, contentDescription = "Editar") }
-                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Eliminar") }
+                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, contentDescription = tr("Editar")) }
+                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = tr("Eliminar")) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = FpBlack),
             )
@@ -142,7 +152,7 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryTabRow(selectedTabIndex = tab, containerColor = FpBlack, contentColor = FpYellow) {
-                listOf("ENTRENO", "PROGRESO", "HISTORIAL").forEachIndexed { i, title ->
+                listOf(tr("ENTRENO"), tr("PROGRESO"), tr("HISTORIAL")).forEachIndexed { i, title ->
                     Tab(
                         selected = tab == i,
                         onClick = { tab = i },
@@ -154,10 +164,23 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
             }
             when {
                 !state.loaded -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = FpYellow) }
-                state.exercise == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Ejercicio no encontrado", color = FpTextDim) }
-                tab == 0 -> WorkoutTab(state, vm)
-                tab == 1 -> ProgressTab(state.weeks, state.records, state.type, state.bodyWeight)
-                else -> HistoryTab(state.sessions, state.type, onOpenDay = { vm.goTo(it); tab = 0 })
+                state.exercise == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text(tr("Ejercicio no encontrado"), color = FpTextDim) }
+                // Tabs cross-fade and slide a little in the direction of the tab chosen.
+                else -> AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        val dir = if (targetState > initialState) 1 else -1
+                        (fadeIn(Motion.standard()) + slideInHorizontally(Motion.standard()) { dir * it / 10 })
+                            .togetherWith(fadeOut(Motion.fast()))
+                    },
+                    label = "tab",
+                ) { shown ->
+                    when (shown) {
+                        0 -> WorkoutTab(state, vm)
+                        1 -> ProgressTab(state.weeks, state.records, state.type, state.bodyWeight)
+                        else -> HistoryTab(state.sessions, state.type, onOpenDay = { vm.goTo(it); tab = 0 })
+                    }
+                }
             }
         }
     }
@@ -166,21 +189,21 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = FpSurface,
-            title = { Text("¿Eliminar ${state.exercise?.name}?") },
-            text = { Text("Se borrará también todo su historial de series.") },
+            title = { Text(tr("¿Eliminar %s?", state.exercise?.name.orEmpty())) },
+            text = { Text(tr("Se borrará también todo su historial de series.")) },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; vm.delete(onBack) }) {
-                    Text("ELIMINAR", color = MaterialTheme.colorScheme.error)
+                    Text(tr("ELIMINAR"), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("CANCELAR", color = FpTextDim) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("CANCELAR"), color = FpTextDim) } },
         )
     }
 
     if (editing) {
         state.exercise?.let { ex ->
             AddExerciseDialog(
-                title = "Editar ejercicio",
+                title = tr("Editar ejercicio"),
                 initialName = ex.name,
                 initialGroup = ex.muscleGroup,
                 initialDays = ex.days,
@@ -210,7 +233,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
         }
 
         if (state.newRecords.isNotEmpty()) {
-            item(key = "records") { NewRecordsCard(state.newRecords, state.type) }
+            item(key = "records") { Box(Modifier.animateItem()) { NewRecordsCard(state.newRecords, state.type) } }
         }
 
         state.previous?.let { prev ->
@@ -227,7 +250,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = FpYellow),
                     ) {
                         Text(
-                            "REPETIR SESIÓN ANTERIOR (${Fmt.count(prev.sets.size, "serie", "series").uppercase()})",
+                            tr("REPETIR SESIÓN ANTERIOR (%s)", Fmt.count(prev.sets.size, tr("serie"), tr("series")).uppercase()),
                             fontWeight = FontWeight.Black,
                         )
                     }
@@ -235,7 +258,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
             }
             item {
                 Text(
-                    "No hay series registradas este día. Pulsa «+ SERIE» para empezar y toca el número de cada serie al completarla.",
+                    tr("No hay series registradas este día. Pulsa «+ SERIE» para empezar y toca el número de cada serie al completarla."),
                     color = FpTextDim,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
@@ -247,7 +270,9 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
         val recordReps = state.newRecords.firstOrNull { it.type == RecordType.REPS }?.value
         itemsIndexed(state.sets, key = { _, s -> s.id }) { index, set ->
             val counted = set.done && set.reps > 0
+            // New sets fade in, deleted ones fade out, and the rest slide into place.
             SetCard(
+                modifier = Modifier.animateItem(placementSpec = Motion.placement),
                 number = index + 1,
                 set = set,
                 type = state.type,
@@ -271,7 +296,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
                     modifier = Modifier.weight(1f).height(52.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = FpYellow),
-                ) { Text("− SERIE", fontWeight = FontWeight.Black) }
+                ) { Text(tr("− SERIE"), fontWeight = FontWeight.Black) }
                 Button(
                     onClick = vm::addSet,
                     modifier = Modifier.weight(1f).height(52.dp),
@@ -280,7 +305,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("SERIE", fontWeight = FontWeight.Black)
+                    Text(tr("SERIE"), fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -302,7 +327,7 @@ private fun NewRecordsCard(records: List<RecordEntry>, type: ExerciseType) {
             .background(FpYellow)
             .padding(14.dp),
     ) {
-        Text("🏆 ¡NUEVO RÉCORD!", color = FpBlack, fontWeight = FontWeight.Black, fontSize = 16.sp)
+        Text(tr("🏆 ¡NUEVO RÉCORD!"), color = FpBlack, fontWeight = FontWeight.Black, fontSize = 16.sp)
         records.forEach { record ->
             Text("${record.type.label(type)}: ${record.type.format(record.value, type)}", color = FpBlack, fontWeight = FontWeight.Medium)
         }
@@ -322,8 +347,8 @@ private fun NoteField(day: LocalDate, saved: String, onSave: (String) -> Unit) {
         value = text,
         onValueChange = { if (it.length <= Validation.MAX_NOTE_LENGTH) text = it },
         modifier = Modifier.fillMaxWidth(),
-        label = { Text("Notas del día") },
-        placeholder = { Text("Ej.: agarre estrecho, molestia en el hombro…", color = FpTextDim) },
+        label = { Text(tr("Notas del día")) },
+        placeholder = { Text(tr("Ej.: agarre estrecho, molestia en el hombro…"), color = FpTextDim) },
         minLines = 2,
         maxLines = 5,
         colors = OutlinedTextFieldDefaults.colors(
@@ -342,18 +367,30 @@ private fun DaySelector(day: LocalDate, isToday: Boolean, onPrev: () -> Unit, on
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onPrev) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Día anterior", tint = FpYellow)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = tr("Día anterior"), tint = FpYellow)
         }
-        Text(
-            Fmt.day(day),
+        // The day name slides left or right when moving between days.
+        AnimatedContent(
+            targetState = day,
+            transitionSpec = {
+                val dir = if (targetState > initialState) 1 else -1
+                (slideInHorizontally(Motion.fast()) { dir * it / 3 } + fadeIn(Motion.fast()))
+                    .togetherWith(slideOutHorizontally(Motion.fast()) { -dir * it / 3 } + fadeOut(Motion.fast()))
+            },
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+            label = "day",
+        ) { shown ->
+            Text(
+                Fmt.day(shown),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
         IconButton(onClick = onNext, enabled = !isToday) {
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Día siguiente",
+                contentDescription = tr("Día siguiente"),
                 tint = if (isToday) FpSurfaceHigh else FpYellow,
             )
         }
@@ -370,7 +407,7 @@ private fun PreviousSessionCard(prev: SessionWithSets, type: ExerciseType) {
             .padding(12.dp),
     ) {
         Text(
-            "SESIÓN ANTERIOR · ${Fmt.day(LocalDate.ofEpochDay(prev.session.epochDay)).uppercase()}",
+            tr("SESIÓN ANTERIOR · %s", Fmt.day(LocalDate.ofEpochDay(prev.session.epochDay)).uppercase()),
             color = FpTextDim,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -387,6 +424,7 @@ private fun PreviousSessionCard(prev: SessionWithSets, type: ExerciseType) {
 
 @Composable
 private fun SetCard(
+    modifier: Modifier = Modifier,
     number: Int,
     set: WorkSet,
     type: ExerciseType,
@@ -397,8 +435,11 @@ private fun SetCard(
     onToggleDone: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    // The done circle fills and empties smoothly.
+    val circleColor by animateColorAsState(if (set.done) FpYellow else Color.Transparent, Motion.fast(), label = "done")
+    val borderColor by animateColorAsState(if (set.done) FpYellow else FpTextDim, Motion.fast(), label = "doneBorder")
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(FpSurface)
@@ -411,19 +452,25 @@ private fun SetCard(
                 Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(if (set.done) FpYellow else Color.Transparent)
-                    .border(2.dp, if (set.done) FpYellow else FpTextDim, CircleShape)
+                    .background(circleColor)
+                    .border(2.dp, borderColor, CircleShape)
                     .clickable(role = Role.Checkbox, onClick = onToggleDone)
                     .semantics {
-                        contentDescription = "Serie $number"
-                        stateDescription = if (set.done) "Hecha" else "Pendiente"
+                        contentDescription = tr("Serie %s", number)
+                        stateDescription = tr(if (set.done) "Hecha" else "Pendiente")
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (set.done) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = FpBlack, modifier = Modifier.size(22.dp))
-                } else {
-                    Text("$number", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                AnimatedContent(
+                    targetState = set.done,
+                    transitionSpec = { (scaleIn(Motion.fast(), 0.6f) + fadeIn(Motion.fast())).togetherWith(fadeOut(Motion.fast())) },
+                    label = "doneIcon",
+                ) { done ->
+                    if (done) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = FpBlack, modifier = Modifier.size(22.dp))
+                    } else {
+                        Text("$number", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    }
                 }
             }
             if (isRecord) {
@@ -471,7 +518,7 @@ private fun SetCard(
                 }
                 else -> {
                     StepperField(
-                        label = if (type == ExerciseType.TIME) "SEG" else "REPS",
+                        label = if (type == ExerciseType.TIME) tr("SEG") else "REPS",
                         value = set.reps.toDouble(),
                         step = if (type == ExerciseType.TIME) TIME_STEP else 1.0,
                         decimals = false,
@@ -493,7 +540,7 @@ private fun SetCard(
             }
         }
         IconButton(onClick = onDelete) {
-            Icon(Icons.Filled.Delete, contentDescription = "Quitar serie", tint = FpTextDim)
+            Icon(Icons.Filled.Delete, contentDescription = tr("Quitar serie"), tint = FpTextDim)
         }
     }
 }
@@ -539,27 +586,27 @@ private fun MachineSettingsCard(saved: String, onSave: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("⚙ CONFIGURACIÓN DE LA MÁQUINA", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(tr("⚙ CONFIGURACIÓN DE LA MÁQUINA"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(2.dp))
             Text(
-                saved.ifBlank { "Toca para apuntar la altura del asiento, el respaldo…" },
+                saved.ifBlank { tr("Toca para apuntar la altura del asiento, el respaldo…") },
                 color = if (saved.isBlank()) FpTextDim else Color.White,
                 fontSize = 14.sp,
             )
         }
-        Icon(Icons.Filled.Edit, contentDescription = "Editar configuración", tint = FpYellow, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.Edit, contentDescription = tr("Editar configuración"), tint = FpYellow, modifier = Modifier.size(18.dp))
     }
     if (editing) {
         var text by rememberSaveable { mutableStateOf(saved) }
         AlertDialog(
             onDismissRequest = { editing = false },
             containerColor = FpSurface,
-            title = { Text("Configuración de la máquina") },
+            title = { Text(tr("Configuración de la máquina")) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { if (it.length <= Validation.MAX_MACHINE_SETTINGS_LENGTH) text = it },
-                    placeholder = { Text("Ej.: Asiento 4 · Respaldo 2 · Agarre medio", color = FpTextDim) },
+                    placeholder = { Text(tr("Ej.: Asiento 4 · Respaldo 2 · Agarre medio"), color = FpTextDim) },
                     minLines = 3,
                     maxLines = 6,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -572,10 +619,10 @@ private fun MachineSettingsCard(saved: String, onSave: (String) -> Unit) {
             },
             confirmButton = {
                 TextButton(onClick = { onSave(text); editing = false }) {
-                    Text("GUARDAR", color = FpYellow, fontWeight = FontWeight.Black)
+                    Text(tr("GUARDAR"), color = FpYellow, fontWeight = FontWeight.Black)
                 }
             },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("CANCELAR", color = FpTextDim) } },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text(tr("CANCELAR"), color = FpTextDim) } },
         )
     }
 }
@@ -590,25 +637,25 @@ private fun DayTotals(sets: List<WorkSet>, type: ExerciseType) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FpSurface).padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Stat("HECHAS", "${sets.count { it.done }}/${sets.size}")
+        Stat(tr("HECHAS"), "${sets.count { it.done }}/${sets.size}")
         when (type) {
             ExerciseType.WEIGHT -> {
-                Stat("MÁX", Fmt.weight(valid.maxOfOrNull { it.weight } ?: 0.0))
-                Stat("1RM EST.", Fmt.weight(valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0))
-                Stat("VOLUMEN", Fmt.volume(valid.sumOf { it.reps * it.weight }))
+                Stat(tr("MÁX"), Fmt.weight(valid.maxOfOrNull { it.weight } ?: 0.0))
+                Stat(tr("1RM EST."), Fmt.weight(valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0))
+                Stat(tr("VOLUMEN"), Fmt.volume(valid.sumOf { it.reps * it.weight }))
             }
             ExerciseType.BODYWEIGHT -> {
                 Stat("REPS", "$total")
-                Stat("MEJOR SERIE", "$best")
-                Stat("LASTRE MÁX", Fmt.weight(valid.maxOfOrNull { it.weight } ?: 0.0))
+                Stat(tr("MEJOR SERIE"), "$best")
+                Stat(tr("LASTRE MÁX"), Fmt.weight(valid.maxOfOrNull { it.weight } ?: 0.0))
             }
             ExerciseType.TIME -> {
                 Stat("TOTAL", Fmt.duration(total))
-                Stat("MEJOR", Fmt.duration(best))
+                Stat(tr("MEJOR"), Fmt.duration(best))
             }
             ExerciseType.CARDIO -> {
-                Stat("TIEMPO", Fmt.duration(total))
-                Stat("DISTANCIA", "${Fmt.num(valid.sumOf { it.distance })} km")
+                Stat(tr("TIEMPO"), Fmt.duration(total))
+                Stat(tr("DISTANCIA"), "${Fmt.num(valid.sumOf { it.distance })} km")
             }
         }
     }
@@ -626,7 +673,7 @@ fun Stat(label: String, value: String) {
 private fun HistoryTab(sessions: List<SessionWithSets>, type: ExerciseType, onOpenDay: (LocalDate) -> Unit) {
     if (sessions.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-            Text("Todavía no hay sesiones registradas.", color = FpTextDim)
+            Text(tr("Todavía no hay sesiones registradas."), color = FpTextDim)
         }
         return
     }
@@ -660,10 +707,10 @@ private fun HistoryTab(sessions: List<SessionWithSets>, type: ExerciseType, onOp
                         }
                         Records.dayValue(s, headline)?.let { best ->
                             val label = when (type) {
-                                ExerciseType.WEIGHT -> "máx ${Fmt.weight(best)}"
-                                ExerciseType.BODYWEIGHT -> "mejor ${best.toInt()} reps"
-                                ExerciseType.TIME -> "mejor ${Fmt.duration(best.toInt())}"
-                                ExerciseType.CARDIO -> "total ${Fmt.duration(best.toInt())}"
+                                ExerciseType.WEIGHT -> tr("máx %s", Fmt.weight(best))
+                                ExerciseType.BODYWEIGHT -> tr("mejor %s reps", best.toInt())
+                                ExerciseType.TIME -> tr("mejor %s", Fmt.duration(best.toInt()))
+                                ExerciseType.CARDIO -> tr("total %s", Fmt.duration(best.toInt()))
                             }
                             Text(label, color = FpYellow, fontWeight = FontWeight.Bold)
                         }
@@ -671,7 +718,7 @@ private fun HistoryTab(sessions: List<SessionWithSets>, type: ExerciseType, onOp
                     Spacer(Modifier.height(6.dp))
                     s.sets.forEachIndexed { i, set ->
                         Text(
-                            (if (set.done) "✓ " else "○ ") + "Serie ${i + 1}:  ${type.formatSet(set)}",
+                            (if (set.done) "✓ " else "○ ") + tr("Serie %s:  %s", i + 1, type.formatSet(set)),
                             color = if (set.done) FpTextDim else FpSurfaceHigh,
                             fontSize = 14.sp,
                         )

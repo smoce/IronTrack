@@ -1,6 +1,7 @@
 package com.irontrack.app.ui.settings
 
 import androidx.compose.foundation.background
+import com.irontrack.app.domain.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.irontrack.app.data.AppSettings
+import com.irontrack.app.domain.Language
 import com.irontrack.app.domain.WeightUnit
 import com.irontrack.app.ui.theme.FpBlack
 import com.irontrack.app.ui.theme.FpSurface
@@ -50,17 +52,19 @@ fun SettingsScreen(
     settings: AppSettings,
     versionName: String,
     onShowWhatsNew: (() -> Unit)?,
+    onLanguageChanged: () -> Unit,
     onBack: () -> Unit,
 ) {
     val unit by settings.weightUnit.collectAsStateWithLifecycle()
+    val language by settings.language.collectAsStateWithLifecycle()
     Scaffold(
         containerColor = FpBlack,
         topBar = {
             TopAppBar(
-                title = { Text("Ajustes", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(tr("Ajustes"), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Volver"))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = FpBlack),
@@ -73,7 +77,7 @@ fun SettingsScreen(
         ) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(vertical = 8.dp)) {
                 Text(
-                    "UNIDAD DE PESO",
+                    tr("UNIDAD DE PESO"),
                     color = FpTextDim,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -98,20 +102,54 @@ fun SettingsScreen(
                     }
                 }
                 Text(
-                    "Los pesos se guardan siempre en kg; esto solo cambia cómo se muestran y se escriben.",
+                    tr("Los pesos se guardan siempre en kg; esto solo cambia cómo se muestran y se escriben."),
                     color = FpTextDim,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
 
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(vertical = 8.dp)) {
+                Text(
+                    tr("IDIOMA"),
+                    color = FpTextDim,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                Language.entries.forEach { option ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.RadioButton) {
+                                if (option != language) {
+                                    settings.setLanguage(option)
+                                    onLanguageChanged()
+                                }
+                            }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = option == language,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = FpYellow),
+                            modifier = Modifier.padding(8.dp),
+                        )
+                        // Each language is named in its own language.
+                        Text(option.label, color = Color.White)
+                    }
+                }
+            }
+
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp)) {
-                Text("VERSIÓN", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(tr("VERSIÓN"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(4.dp))
                 Text("IronTrack $versionName", color = Color.White, fontWeight = FontWeight.Bold)
                 if (onShowWhatsNew != null) {
                     TextButton(onClick = onShowWhatsNew, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                        Text("VER NOVEDADES DE ESTA VERSIÓN", color = FpYellow, fontWeight = FontWeight.Black)
+                        Text(tr("VER NOVEDADES DE ESTA VERSIÓN"), color = FpYellow, fontWeight = FontWeight.Black)
                     }
                 }
             }

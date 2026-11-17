@@ -1,6 +1,7 @@
 package com.irontrack.app.ui.components
 
 import androidx.compose.foundation.background
+import com.irontrack.app.domain.tr
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -72,7 +73,7 @@ fun trendSymbol(trend: Trend): String = when (trend) {
 fun TrendBadge(trend: Trend, diff: Double?, unit: String, modifier: Modifier = Modifier) {
     val color = trendColor(trend)
     val text = when {
-        trend == Trend.NONE || diff == null -> "Sin comparar"
+        trend == Trend.NONE || diff == null -> tr("Sin comparar")
         else -> "${trendSymbol(trend)} ${Fmt.signedValue(diff, unit)}"
     }
     Box(

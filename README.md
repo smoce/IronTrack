@@ -3,7 +3,7 @@
 An Android app to log your gym workouts and check, week by week, whether you are getting stronger.
 Its yellow-and-black look is inspired by Fitness Park.
 
-> The app's user interface is in Spanish. Code, comments and documentation are in English.
+> The app is available in Spanish and English (Settings → language; by default it follows the phone). Code, comments and documentation are in English.
 
 ## Features
 
@@ -35,7 +35,10 @@ Its yellow-and-black look is inspired by Fitness Park.
 - **Weekly summary**: a card on the home screen shows this week's done sets, training days and volume against last week; tap it to see sets per muscle group.
 - **Body weight**: log your weight from the ⋮ menu (one entry per day) and see its chart and changes. Weight exercises then show your **relative strength** (estimated 1RM ÷ body weight) in the Progress tab.
 - **Backup**: the ⋮ menu on the home screen can **export** all data (including body weight) to a JSON file (Drive, Downloads…) and **import** it back. Importing replaces all current data after a confirmation.
-- **Settings** (⋮ menu → *Ajustes*): show and type weights in **kilograms or pounds**. Everything is stored in kg, so switching never changes your data.
+- **Settings** (⋮ menu → *Ajustes*):
+  - **Weight unit**: show and type weights in kilograms or pounds. Everything is stored in kg, so switching never changes your data.
+  - **Language**: Spanish or English. Until you choose, the app follows the phone's language. Numbers and dates follow it too (62,5 / 62.5).
+- **Smooth motion**: screens slide in and out, tabs and days cross-fade, sets and exercises animate in, out and into place when reordered, and charts draw their line in. The APK ships Compose's baseline profiles (installed by `androidx.profileinstaller`), so the code is compiled ahead of time instead of being interpreted during the first scrolls and animations.
 - **Automatic updates**: every push to `main` publishes a new version, and the app installs it by itself (see below). After an update, a **"Novedades"** pop-up lists what changed (it can be shown again from *Ajustes*).
 
 All data is stored on the device in a Room (SQLite) database. No account needed; internet is only used to check for updates.
@@ -43,7 +46,19 @@ All data is stored on the device in a Room (SQLite) database. No account needed;
 ## Automatic updates
 
 1. Every push to `main` (except Markdown-only changes) runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it runs the unit tests, builds the release APK, signs it and publishes it as a GitHub Release tagged `v1.<versionCode>` with the asset `irontrack.apk`. The version code is `run number + 2`, so it always grows.
-2. When the app comes to the foreground (at most once an hour) it asks the GitHub API for the latest release. If it is newer, it downloads the APK, verifies it and opens the system *"Update this app?"* dialog. A yellow banner shows the progress; tap **Ver novedades** to read what changed. The notes are one line per change since the previous release: the `- ` bullets of each commit body, or the commit subject when it has none. CI also bundles them into the APK (`assets/whatsnew.txt`, not committed), so the app shows them once after updating, even offline. Local builds have no notes and never show the pop-up.
+2. When the app comes to the foreground (at most once an hour) it asks the GitHub API for the latest release. If it is newer, it downloads the APK, verifies it and opens the system *"Update this app?"* dialog. A yellow banner shows the progress; tap **Ver novedades** to read what changed. The notes are one line per change since the previous release, in English and Spanish, shown in the app's language. CI also bundles them into the APK (`assets/whatsnew.txt`, not committed), so the app shows them once after updating, even offline. Local builds have no notes and never show the pop-up.
+
+**Writing release notes**: they come from the commit messages. In the body, `- ` bullets are the English notes; after a line containing only `ES:`, the `- ` bullets are the Spanish ones (wrapped lines are indented two spaces). A commit without bullets contributes its subject; a commit without a Spanish part shows the English notes in Spanish too. Example:
+
+```
+Add rest timer
+
+- Rest timer between sets, with vibration.
+ES:
+- Temporizador de descanso entre series, con vibración.
+```
+
+In the release body both parts are separated by `<!-- es -->` (hidden on GitHub); `WhatsNew.section` picks the right one.
 3. The first time, Android asks you to allow IronTrack to *install unknown apps*; the banner's **PERMITIR** button opens that setting.
 
 **First install on a phone**: open the [latest release](https://github.com/smoce/IronTrack/releases/latest) in the phone's browser, download `irontrack.apk` and install it. An older copy signed with a different key (for example a debug build) must be uninstalled first.
@@ -92,7 +107,7 @@ app/src/main/java/com/irontrack/app/
     ├── components/  Numeric stepper, trend badge, …
     ├── exercises/   Home screen: day picker, weekly summary and exercise list
     ├── bodyweight/  Body weight log
-    ├── settings/    Settings (kg / lb)
+    ├── settings/    Settings (kg / lb, language)
     └── detail/      Exercise detail: Workout, Progress (chart) and History tabs
 ```
 
@@ -107,6 +122,10 @@ app/src/main/java/com/irontrack/app/
 - **Imported files are untrusted** (`data/Backup.kt`): files over 10 MB and backups with too many exercises, sessions or sets are refused, every value goes through the same validation, and the import runs in one transaction, so a bad file never leaves half-imported data.
 - **Android backup**: explicit rules (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`) limit Android backup and device-to-device transfer to the workout database only.
 - **Release hardening**: R8 code shrinking/obfuscation and resource shrinking are enabled.
+
+## Translations
+
+Every user-visible text is written in Spanish and goes through `tr("…")` (`domain/I18n.kt`), which returns the English version from a table when the app is in English. Texts with values use `%s` placeholders: `tr("Versión %s lista para instalar.", version)`. Muscle groups are stored in Spanish and translated when shown, so changing the language never touches the data. `I18nTest` reads the source code and fails if a `tr()` text has no English entry or if a screen text skips `tr()`.
 - **Supply chain**: the Gradle wrapper pins `distributionSha256Sum`, so a tampered Gradle distribution is rejected. GitHub Actions are pinned to commit SHAs. Keystores and signing files are git-ignored, and the CI keystore is deleted after each build.
 
 ## Data model

@@ -37,12 +37,12 @@ enum class Metric {
     ;
 
     fun label(type: ExerciseType): String = when (this) {
-        MAX_WEIGHT -> if (type == ExerciseType.BODYWEIGHT) "Lastre máx." else "Peso máx."
-        ONE_RM -> "1RM estimado"
-        VOLUME -> "Volumen"
-        REPS -> if (type.isTimed) "Tiempo total" else "Reps totales"
-        BEST_SET -> if (type.isTimed) "Mejor tiempo" else "Mejor serie"
-        DISTANCE -> "Distancia"
+        MAX_WEIGHT -> if (type == ExerciseType.BODYWEIGHT) tr("Lastre máx.") else tr("Peso máx.")
+        ONE_RM -> tr("1RM estimado")
+        VOLUME -> tr("Volumen")
+        REPS -> if (type.isTimed) tr("Tiempo total") else tr("Reps totales")
+        BEST_SET -> if (type.isTimed) tr("Mejor tiempo") else tr("Mejor serie")
+        DISTANCE -> tr("Distancia")
     }
 
     /** "kg", "reps" or "s" (seconds, formatted as a duration by [format]). */
@@ -64,10 +64,13 @@ enum class Metric {
     }
 }
 
-enum class Reference(val label: String) {
+enum class Reference(private val es: String) {
     PREVIOUS("Semana anterior"),
     MONTH("Hace 4 semanas"),
     FIRST("Primera semana"),
+    ;
+
+    val label: String get() = tr(es)
 }
 
 data class ExerciseSummary(
