@@ -49,6 +49,7 @@ import com.irontrack.app.domain.Progress
 import com.irontrack.app.domain.RecordEntry
 import com.irontrack.app.domain.Reference
 import com.irontrack.app.domain.Trend
+import com.irontrack.app.domain.Units
 import com.irontrack.app.domain.WeekStats
 import com.irontrack.app.ui.components.SectionLabel
 import com.irontrack.app.ui.components.TrendBadge
@@ -95,7 +96,10 @@ fun ProgressTab(weeks: List<WeekStats>, records: List<RecordEntry>, type: Exerci
                 title = "${metric.label(type).uppercase()} · " +
                     if (shown.size == 1) "ÚLTIMA SEMANA" else "ÚLTIMAS ${shown.size} SEMANAS",
                 dates = shown.map { it.weekStart },
-                values = shown.map(metric::of),
+                // Weights are charted in the chosen unit.
+                values = shown.map { week ->
+                    metric.of(week).let { if (metric.unit(type) == "kg") Units.toDisplay(it) else it }
+                },
             )
         }
         val oneRm = weeks.last().bestOneRm
@@ -325,7 +329,7 @@ private fun WeekRow(week: WeekStats, previous: WeekStats?, metric: Metric, type:
             Text(metric.format(value, type), color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp)
             if (prevValue != null) {
                 Text(
-                    "${trendSymbol(trend)} ${Fmt.signed(value - prevValue)}" + if (metric.unit(type) == "s") " s" else "",
+                    "${trendSymbol(trend)} ${Fmt.signedValue(value - prevValue, metric.unit(type))}",
                     color = trendColor(trend),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -367,7 +371,7 @@ private fun RelativeStrengthCard(oneRm: Double, bodyWeight: Double) {
         Spacer(Modifier.height(6.dp))
         Text("${Fmt.num(oneRm / bodyWeight)} ×", color = FpYellow, fontSize = 32.sp, fontWeight = FontWeight.Black)
         Text(
-            "Tu 1RM estimado de la última semana (${Fmt.num(oneRm)} kg) entre tu peso corporal (${Fmt.num(bodyWeight)} kg).",
+            "Tu 1RM estimado de la última semana (${Fmt.weight(oneRm)}) entre tu peso corporal (${Fmt.bodyWeight(bodyWeight)}).",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 14.sp,
         )

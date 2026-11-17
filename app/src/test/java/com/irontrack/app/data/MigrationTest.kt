@@ -83,6 +83,28 @@ class MigrationTest {
         assertKeptSessionAndSet()
     }
 
+    @Test
+    fun migrateFromVersion4() {
+        createSchema(4)
+        conn.execSQL("INSERT INTO exercises (id, name, muscleGroup, createdAt, days, type) VALUES (1, 'sentadilla', 'Piernas', 0, 1, 'WEIGHT')")
+        conn.execSQL("INSERT INTO exercises (id, name, muscleGroup, createdAt, days, type) VALUES (2, 'Press banca', 'Pecho', 0, 1, 'WEIGHT')")
+        conn.execSQL("INSERT INTO exercises (id, name, muscleGroup, createdAt, days, type) VALUES (3, 'Dominadas', 'Espalda', 0, 1, 'BODYWEIGHT')")
+        conn.execSQL("INSERT INTO sessions (id, exerciseId, epochDay, note) VALUES (1, 2, 20000, '')")
+        conn.execSQL("INSERT INTO sets (id, sessionId, position, reps, weight, done) VALUES (1, 1, 0, 8, 62.5, 1)")
+        conn.execSQL("INSERT INTO body_weights (epochDay, kg) VALUES (20000, 75.5)")
+
+        migrate(from = 4)
+
+        assertSchema(latestVersion)
+        // The routine order starts alphabetical (case-insensitive), as the list was sorted before.
+        assertEquals(
+            listOf("Dominadas|0||", "Press banca|1||", "sentadilla|2||"),
+            query("SELECT name, position, equipment, machineSettings FROM exercises ORDER BY position"),
+        )
+        assertEquals(listOf("8|62.5|1|0.0|0.0|0.0|0"), query("SELECT reps, weight, done, distance, speed, incline, level FROM sets"))
+        assertEquals(listOf("75.5"), query("SELECT kg FROM body_weights"))
+    }
+
     private fun insertSessionAndSet() {
         conn.execSQL("INSERT INTO sessions (id, exerciseId, epochDay) VALUES (1, 1, 20000)")
         conn.execSQL("INSERT INTO sets (id, sessionId, position, reps, weight) VALUES (1, 1, 0, 8, 62.5)")

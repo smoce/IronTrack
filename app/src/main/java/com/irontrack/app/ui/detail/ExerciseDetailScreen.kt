@@ -70,7 +70,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.data.SessionWithSets
 import com.irontrack.app.data.WorkSet
+import com.irontrack.app.domain.CardioField
+import com.irontrack.app.domain.Equipment
 import com.irontrack.app.domain.ExerciseType
+import com.irontrack.app.domain.Units
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Progress
 import com.irontrack.app.domain.RecordEntry
@@ -88,7 +91,6 @@ import com.irontrack.app.ui.theme.FpYellow
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-private const val WEIGHT_STEP = 2.5
 private const val TIME_STEP = 5.0
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,9 +117,12 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                         state.exercise?.let {
                             val days = com.irontrack.app.domain.WeekDays.label(it.days)
                             Text(
-                                it.muscleGroup.uppercase() +
-                                (if (state.type != ExerciseType.WEIGHT) "  ·  ${state.type.label.uppercase()}" else "") +
-                                (days?.let { d -> "  ·  $d" } ?: ""),
+                                listOfNotNull(
+                                    it.muscleGroup.takeIf { _ -> state.type != ExerciseType.CARDIO },
+                                    state.type.label.takeIf { _ -> state.type != ExerciseType.WEIGHT },
+                                    state.equipment?.label,
+                                    days,
+                                ).joinToString("  ·  ").uppercase(),
                                 color = FpYellow, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                     }
@@ -180,8 +185,12 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                 initialGroup = ex.muscleGroup,
                 initialDays = ex.days,
                 initialType = state.type,
+                initialEquipment = state.equipment,
                 onDismiss = { editing = false },
-                onConfirm = { name, group, days, type -> vm.edit(name, group, days, type); editing = false },
+                onConfirm = { name, group, days, type, equipment ->
+                    vm.edit(name, group, days, type, equipment)
+                    editing = false
+                },
             )
         }
     }
@@ -195,6 +204,10 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { DaySelector(state.day, state.isToday, vm::previousDay, vm::nextDay) }
+
+        if (state.equipment?.hasMachineSettings == true) {
+            item(key = "machine") { MachineSettingsCard(state.exercise?.machineSettings.orEmpty(), vm::setMachineSettings) }
+        }
 
         if (state.newRecords.isNotEmpty()) {
             item(key = "records") { NewRecordsCard(state.newRecords, state.type) }
@@ -238,6 +251,7 @@ private fun WorkoutTab(state: DetailState, vm: ExerciseDetailViewModel) {
                 number = index + 1,
                 set = set,
                 type = state.type,
+                equipment = state.equipment,
                 previous = state.previous?.sets?.getOrNull(index),
                 isRecord = counted && (
                     (recordWeight != null && set.weight >= recordWeight - 0.001) ||
@@ -363,7 +377,7 @@ private fun PreviousSessionCard(prev: SessionWithSets, type: ExerciseType) {
             letterSpacing = 1.sp,
         )
         Spacer(Modifier.height(4.dp))
-        Text(prev.sets.joinToString("  ·  ") { type.formatSet(it.reps, it.weight) }, color = Color.White)
+        Text(prev.sets.joinToString("  ·  ") { type.formatSet(it) }, color = Color.White)
         if (prev.session.note.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text("📝 ${prev.session.note}", color = FpTextDim, fontSize = 13.sp)
@@ -376,6 +390,7 @@ private fun SetCard(
     number: Int,
     set: WorkSet,
     type: ExerciseType,
+    equipment: Equipment?,
     previous: WorkSet?,
     isRecord: Boolean,
     onChange: (WorkSet) -> Unit,
@@ -416,8 +431,13 @@ private fun SetCard(
                 Text("🏆", fontSize = 14.sp)
             }
             if (previous != null) {
-                // Weight exercises compare kg; bodyweight and timed ones compare reps / seconds.
+                // Weight exercises compare weight; the others compare reps / time.
                 val diff = if (type == ExerciseType.WEIGHT) set.weight - previous.weight else (set.reps - previous.reps).toDouble()
+                val unit = when {
+                    type == ExerciseType.WEIGHT -> "kg"
+                    type.isTimed -> "s"
+                    else -> ""
+                }
                 val color = when {
                     diff > 0.001 -> com.irontrack.app.ui.theme.ProgressGreen
                     diff < -0.001 -> com.irontrack.app.ui.theme.ProgressRed
@@ -425,7 +445,7 @@ private fun SetCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (kotlin.math.abs(diff) < 0.001) "=" else Fmt.signed(diff),
+                    if (kotlin.math.abs(diff) < 0.001) "=" else Fmt.signedValue(diff, unit).removeSuffix(" "),
                     color = color,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -434,28 +454,129 @@ private fun SetCard(
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StepperField(
-                label = if (type == ExerciseType.TIME) "SEG" else "REPS",
-                value = set.reps.toDouble(),
-                step = if (type == ExerciseType.TIME) TIME_STEP else 1.0,
-                decimals = false,
-                max = Validation.MAX_REPS.toDouble(),
-                onValueChange = { onChange(set.copy(reps = it.toInt())) },
-            )
-            if (type != ExerciseType.TIME) {
-                StepperField(
-                    label = if (type == ExerciseType.BODYWEIGHT) "+KG" else "KG",
-                    value = set.weight,
-                    step = WEIGHT_STEP,
-                    decimals = true,
-                    max = Validation.MAX_WEIGHT_KG,
-                    onValueChange = { onChange(set.copy(weight = it)) },
-                )
+            when (type) {
+                ExerciseType.CARDIO -> {
+                    // Minutes on screen, seconds in the database.
+                    StepperField(
+                        label = "MIN",
+                        value = set.reps / 60.0,
+                        step = 1.0,
+                        decimals = false,
+                        max = Validation.MAX_SECONDS / 60.0,
+                        onValueChange = { onChange(set.copy(reps = (it * 60).toInt())) },
+                    )
+                    (equipment ?: Equipment.OTHER_CARDIO).cardioFields.forEach { field ->
+                        CardioStepper(field, set, onChange)
+                    }
+                }
+                else -> {
+                    StepperField(
+                        label = if (type == ExerciseType.TIME) "SEG" else "REPS",
+                        value = set.reps.toDouble(),
+                        step = if (type == ExerciseType.TIME) TIME_STEP else 1.0,
+                        decimals = false,
+                        max = Validation.MAX_REPS.toDouble(),
+                        onValueChange = { onChange(set.copy(reps = it.toInt())) },
+                    )
+                    if (type != ExerciseType.TIME) {
+                        // Shown and typed in the chosen unit (kg or lb), stored in kg.
+                        StepperField(
+                            label = (if (type == ExerciseType.BODYWEIGHT) "+" else "") + Units.symbol.uppercase(),
+                            value = Units.toDisplay(set.weight),
+                            step = Units.weight.step,
+                            decimals = true,
+                            max = Units.toDisplay(Validation.MAX_WEIGHT_KG),
+                            onValueChange = { onChange(set.copy(weight = Units.fromDisplay(it))) },
+                        )
+                    }
+                }
             }
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Delete, contentDescription = "Quitar serie", tint = FpTextDim)
         }
+    }
+}
+
+@Composable
+private fun CardioStepper(field: CardioField, set: WorkSet, onChange: (WorkSet) -> Unit) {
+    val value = when (field) {
+        CardioField.SPEED -> set.speed
+        CardioField.INCLINE -> set.incline
+        CardioField.LEVEL -> set.level.toDouble()
+        CardioField.DISTANCE -> set.distance
+    }
+    StepperField(
+        label = field.label,
+        value = value,
+        step = field.step,
+        decimals = field.decimals,
+        max = field.max,
+        onValueChange = { v ->
+            onChange(
+                when (field) {
+                    CardioField.SPEED -> set.copy(speed = v)
+                    CardioField.INCLINE -> set.copy(incline = v)
+                    CardioField.LEVEL -> set.copy(level = v.toInt())
+                    CardioField.DISTANCE -> set.copy(distance = v)
+                },
+            )
+        },
+    )
+}
+
+/** Free-text setup of a machine or cable (seat height, pulley position…), kept per exercise. */
+@Composable
+private fun MachineSettingsCard(saved: String, onSave: (String) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(FpSurface)
+            .clickable { editing = true }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("⚙ CONFIGURACIÓN DE LA MÁQUINA", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                saved.ifBlank { "Toca para apuntar la altura del asiento, el respaldo…" },
+                color = if (saved.isBlank()) FpTextDim else Color.White,
+                fontSize = 14.sp,
+            )
+        }
+        Icon(Icons.Filled.Edit, contentDescription = "Editar configuración", tint = FpYellow, modifier = Modifier.size(18.dp))
+    }
+    if (editing) {
+        var text by rememberSaveable { mutableStateOf(saved) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            containerColor = FpSurface,
+            title = { Text("Configuración de la máquina") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= Validation.MAX_MACHINE_SETTINGS_LENGTH) text = it },
+                    placeholder = { Text("Ej.: Asiento 4 · Respaldo 2 · Agarre medio", color = FpTextDim) },
+                    minLines = 3,
+                    maxLines = 6,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = FpYellow,
+                        cursorColor = FpYellow,
+                        unfocusedBorderColor = FpSurfaceHigh,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onSave(text); editing = false }) {
+                    Text("GUARDAR", color = FpYellow, fontWeight = FontWeight.Black)
+                }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("CANCELAR", color = FpTextDim) } },
+        )
     }
 }
 
@@ -472,18 +593,22 @@ private fun DayTotals(sets: List<WorkSet>, type: ExerciseType) {
         Stat("HECHAS", "${sets.count { it.done }}/${sets.size}")
         when (type) {
             ExerciseType.WEIGHT -> {
-                Stat("MÁX", "${Fmt.num(valid.maxOfOrNull { it.weight } ?: 0.0)} kg")
-                Stat("1RM EST.", "${Fmt.num(valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0)} kg")
-                Stat("VOLUMEN", "${Fmt.num(valid.sumOf { it.reps * it.weight })} kg")
+                Stat("MÁX", Fmt.weight(valid.maxOfOrNull { it.weight } ?: 0.0))
+                Stat("1RM EST.", Fmt.weight(valid.maxOfOrNull { Progress.epley(it.weight, it.reps) } ?: 0.0))
+                Stat("VOLUMEN", Fmt.volume(valid.sumOf { it.reps * it.weight }))
             }
             ExerciseType.BODYWEIGHT -> {
                 Stat("REPS", "$total")
                 Stat("MEJOR SERIE", "$best")
-                Stat("LASTRE MÁX", "${Fmt.num(valid.maxOfOrNull { it.weight } ?: 0.0)} kg")
+                Stat("LASTRE MÁX", Fmt.weight(valid.maxOfOrNull { it.weight } ?: 0.0))
             }
             ExerciseType.TIME -> {
                 Stat("TOTAL", Fmt.duration(total))
                 Stat("MEJOR", Fmt.duration(best))
+            }
+            ExerciseType.CARDIO -> {
+                Stat("TIEMPO", Fmt.duration(total))
+                Stat("DISTANCIA", "${Fmt.num(valid.sumOf { it.distance })} km")
             }
         }
     }
@@ -528,11 +653,17 @@ private fun HistoryTab(sessions: List<SessionWithSets>, type: ExerciseType, onOp
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(Fmt.day(date), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        Records.dayValue(s, if (type == ExerciseType.WEIGHT) RecordType.MAX_WEIGHT else RecordType.REPS)?.let { best ->
+                        val headline = when (type) {
+                            ExerciseType.WEIGHT -> RecordType.MAX_WEIGHT
+                            ExerciseType.CARDIO -> RecordType.SESSION_TIME
+                            else -> RecordType.REPS
+                        }
+                        Records.dayValue(s, headline)?.let { best ->
                             val label = when (type) {
-                                ExerciseType.WEIGHT -> "máx ${Fmt.num(best)} kg"
+                                ExerciseType.WEIGHT -> "máx ${Fmt.weight(best)}"
                                 ExerciseType.BODYWEIGHT -> "mejor ${best.toInt()} reps"
                                 ExerciseType.TIME -> "mejor ${Fmt.duration(best.toInt())}"
+                                ExerciseType.CARDIO -> "total ${Fmt.duration(best.toInt())}"
                             }
                             Text(label, color = FpYellow, fontWeight = FontWeight.Bold)
                         }
@@ -540,7 +671,7 @@ private fun HistoryTab(sessions: List<SessionWithSets>, type: ExerciseType, onOp
                     Spacer(Modifier.height(6.dp))
                     s.sets.forEachIndexed { i, set ->
                         Text(
-                            (if (set.done) "✓ " else "○ ") + "Serie ${i + 1}:  ${type.formatSet(set.reps, set.weight)}",
+                            (if (set.done) "✓ " else "○ ") + "Serie ${i + 1}:  ${type.formatSet(set)}",
                             color = if (set.done) FpTextDim else FpSurfaceHigh,
                             fontSize = 14.sp,
                         )

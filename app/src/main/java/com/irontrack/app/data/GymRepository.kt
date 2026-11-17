@@ -1,6 +1,7 @@
 package com.irontrack.app.data
 
 import androidx.room.withTransaction
+import com.irontrack.app.domain.Equipment
 import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Validation
 import kotlinx.coroutines.flow.Flow
@@ -17,19 +18,30 @@ class GymRepository(private val db: GymDatabase) {
     val bodyWeights: Flow<List<BodyWeight>> = dao.observeBodyWeights()
 
     /** Returns the new id, or null if the sanitized name is empty. */
-    suspend fun addExercise(name: String, muscleGroup: String, days: Int, type: ExerciseType): Long? {
+    suspend fun addExercise(name: String, muscleGroup: String, days: Int, type: ExerciseType, equipment: Equipment?): Long? {
         val clean = Validation.name(name).ifEmpty { return null }
-        return dao.insertExercise(
-            Exercise(
-                name = clean,
-                muscleGroup = Validation.name(muscleGroup),
-                days = Validation.days(days),
-                type = type.name,
-            ),
-        )
+        return db.withTransaction {
+            dao.insertExercise(
+                Exercise(
+                    name = clean,
+                    muscleGroup = Validation.name(muscleGroup),
+                    days = Validation.days(days),
+                    type = type.name,
+                    equipment = equipment?.name.orEmpty(),
+                    position = dao.nextPosition(),
+                ),
+            )
+        }
     }
 
-    suspend fun editExercise(exercise: Exercise, name: String, muscleGroup: String, days: Int, type: ExerciseType) {
+    suspend fun editExercise(
+        exercise: Exercise,
+        name: String,
+        muscleGroup: String,
+        days: Int,
+        type: ExerciseType,
+        equipment: Equipment?,
+    ) {
         val clean = Validation.name(name).ifEmpty { return }
         dao.updateExercise(
             exercise.copy(
@@ -37,8 +49,25 @@ class GymRepository(private val db: GymDatabase) {
                 muscleGroup = Validation.name(muscleGroup),
                 days = Validation.days(days),
                 type = type.name,
+                equipment = equipment?.name.orEmpty(),
             ),
         )
+    }
+
+    suspend fun setMachineSettings(exerciseId: Long, text: String) =
+        dao.setMachineSettings(exerciseId, Validation.machineSettings(text))
+
+    /**
+     * Puts [orderedIds] (e.g. one day's exercises) in that order. They reuse the positions they
+     * already had, so the order of exercises that are not in the list does not change.
+     */
+    suspend fun reorder(all: List<Exercise>, orderedIds: List<Long>) {
+        val byId = all.associateBy { it.id }
+        val moving = orderedIds.mapNotNull { byId[it] }
+        val slots = moving.map { it.position }.sorted()
+        db.withTransaction {
+            moving.forEachIndexed { i, ex -> if (ex.position != slots[i]) dao.setPosition(ex.id, slots[i]) }
+        }
     }
 
     /** Makes [exerciseIds] exactly the set of exercises assigned to [day]. */
@@ -71,6 +100,10 @@ class GymRepository(private val db: GymDatabase) {
                     position = (current.maxOfOrNull { it.position } ?: -1) + 1,
                     reps = template?.reps ?: type.defaultReps,
                     weight = template?.weight ?: type.defaultWeight,
+                    distance = template?.distance ?: 0.0,
+                    speed = template?.speed ?: 0.0,
+                    incline = template?.incline ?: 0.0,
+                    level = template?.level ?: 0,
                 ),
             )
         }
@@ -88,7 +121,7 @@ class GymRepository(private val db: GymDatabase) {
             ?: dao.insertSession(ExerciseSession(exerciseId = exerciseId, epochDay = epochDay))
         var position = (dao.setsForSession(sessionId).maxOfOrNull { it.position } ?: -1) + 1
         previous.forEach { set ->
-            dao.insertSet(WorkSet(sessionId = sessionId, position = position++, reps = set.reps, weight = set.weight))
+            dao.insertSet(set.copy(id = 0, sessionId = sessionId, position = position++, done = false))
         }
         previous.size
     }
@@ -110,8 +143,19 @@ class GymRepository(private val db: GymDatabase) {
         }
     }
 
-    suspend fun updateSet(set: WorkSet) =
-        dao.updateSet(set.copy(reps = Validation.reps(set.reps), weight = Validation.weight(set.weight)))
+    suspend fun updateSet(set: WorkSet) {
+        val type = ExerciseType.of(dao.typeForSession(set.sessionId))
+        dao.updateSet(
+            set.copy(
+                reps = Validation.reps(set.reps, type),
+                weight = Validation.weight(set.weight),
+                distance = Validation.cardio(set.distance, Validation.MAX_DISTANCE_KM),
+                speed = Validation.cardio(set.speed, Validation.MAX_SPEED_KMH),
+                incline = Validation.cardio(set.incline, Validation.MAX_INCLINE),
+                level = Validation.level(set.level),
+            ),
+        )
+    }
 
     /** Deletes a set; if its session is left with no sets and no note, deletes the session too. */
     suspend fun removeSet(set: WorkSet) {
@@ -145,7 +189,7 @@ class GymRepository(private val db: GymDatabase) {
             dao.deleteAllExercises()
             dao.deleteAllBodyWeights()
             data.bodyWeights.forEach { dao.setBodyWeight(it.day.toEpochDay(), it.kg) }
-            data.exercises.forEach { ex ->
+            data.exercises.forEachIndexed { index, ex ->
                 val exerciseId = dao.insertExercise(
                     Exercise(
                         name = ex.name,
@@ -153,6 +197,9 @@ class GymRepository(private val db: GymDatabase) {
                         createdAt = ex.createdAt,
                         days = ex.days,
                         type = ex.type,
+                        equipment = ex.equipment,
+                        position = index, // the backup lists exercises in routine order
+                        machineSettings = ex.machineSettings,
                     ),
                 )
                 ex.sessions.forEach { s ->
@@ -161,7 +208,17 @@ class GymRepository(private val db: GymDatabase) {
                     )
                     s.sets.forEachIndexed { i, set ->
                         dao.insertSet(
-                            WorkSet(sessionId = sessionId, position = i, reps = set.reps, weight = set.weight, done = set.done),
+                            WorkSet(
+                                sessionId = sessionId,
+                                position = i,
+                                reps = set.reps,
+                                weight = set.weight,
+                                done = set.done,
+                                distance = set.distance,
+                                speed = set.speed,
+                                incline = set.incline,
+                                level = set.level,
+                            ),
                         )
                     }
                 }

@@ -1,5 +1,6 @@
 package com.irontrack.app.data
 
+import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Validation
 import org.json.JSONArray
 import org.json.JSONException
@@ -19,11 +20,22 @@ data class BackupExercise(
     val sessions: List<BackupSession>,
     /** ExerciseType name. Missing in older backups, which only had weight exercises. */
     val type: String = "WEIGHT",
+    /** Equipment name or "". */
+    val equipment: String = "",
+    val machineSettings: String = "",
 )
 
 data class BackupSession(val day: LocalDate, val note: String, val sets: List<BackupSet>)
 
-data class BackupSet(val reps: Int, val weight: Double, val done: Boolean)
+data class BackupSet(
+    val reps: Int,
+    val weight: Double,
+    val done: Boolean,
+    val distance: Double = 0.0,
+    val speed: Double = 0.0,
+    val incline: Double = 0.0,
+    val level: Int = 0,
+)
 
 data class BackupBodyWeight(val day: LocalDate, val kg: Double)
 
@@ -37,11 +49,13 @@ class BackupException(message: String, cause: Throwable? = null) : Exception(mes
  * JSON backup format:
  * ```
  * { "format": "irontrack-backup", "version": 1, "exportedAt": "2026-11-16T19:00:00Z",
- *   "exercises": [ { "name", "muscleGroup", "createdAt", "days", "type",
- *     "sessions": [ { "date": "2026-11-16", "note", "sets": [ { "reps", "weight", "done" } ] } ] } ],
+ *   "exercises": [ { "name", "muscleGroup", "createdAt", "days", "type", "equipment", "machineSettings",
+ *     "sessions": [ { "date": "2026-11-16", "note",
+ *       "sets": [ { "reps", "weight", "done", "distance", "speed", "incline", "level" } ] } ] } ],
  *   "bodyWeights": [ { "date": "2026-11-16", "kg": 75.2 } ] }
  * ```
- * "type" and "bodyWeights" were added later as optional fields, so the version is still 1 and
+ * Exercises are listed in routine order. Fields added after the first version are optional
+ * ("type", "bodyWeights", "equipment", "machineSettings" and the cardio set fields), so the version is still 1 and
  * older backups import fine. Importing treats the file as untrusted: sizes are capped and every value goes through [Validation].
  */
 object Backup {
@@ -60,13 +74,17 @@ object Backup {
             createdAt = item.exercise.createdAt,
             days = item.exercise.days,
             type = item.exercise.type,
+            equipment = item.exercise.equipment,
+            machineSettings = item.exercise.machineSettings,
             sessions = item.sessions
                 .sortedBy { it.session.epochDay }
                 .map { s ->
                     BackupSession(
                         day = LocalDate.ofEpochDay(s.session.epochDay),
                         note = s.session.note,
-                        sets = s.sets.sortedBy { it.position }.map { BackupSet(it.reps, it.weight, it.done) },
+                        sets = s.sets.sortedBy { it.position }.map {
+                            BackupSet(it.reps, it.weight, it.done, it.distance, it.speed, it.incline, it.level)
+                        },
                     )
                 },
         )
@@ -87,7 +105,13 @@ object Backup {
             ex.sessions.forEach { s ->
                 val sets = JSONArray()
                 s.sets.forEach { set ->
-                    sets.put(JSONObject().put("reps", set.reps).put("weight", set.weight).put("done", set.done))
+                    val o = JSONObject().put("reps", set.reps).put("weight", set.weight).put("done", set.done)
+                    // Cardio fields only when used, to keep strength sets compact.
+                    if (set.distance > 0) o.put("distance", set.distance)
+                    if (set.speed > 0) o.put("speed", set.speed)
+                    if (set.incline > 0) o.put("incline", set.incline)
+                    if (set.level > 0) o.put("level", set.level)
+                    sets.put(o)
                 }
                 sessions.put(JSONObject().put("date", s.day.toString()).put("note", s.note).put("sets", sets))
             }
@@ -98,6 +122,8 @@ object Backup {
                     .put("createdAt", ex.createdAt)
                     .put("days", ex.days)
                     .put("type", ex.type)
+                    .put("equipment", ex.equipment)
+                    .put("machineSettings", ex.machineSettings)
                     .put("sessions", sessions),
             )
         }
@@ -155,8 +181,9 @@ object Backup {
         if (sessionsJson.length() > MAX_SESSIONS_PER_EXERCISE) {
             throw BackupException("La copia tiene demasiadas sesiones en «$name».")
         }
+        val type = Validation.type(o.optString("type"))
         val sessions = (0 until sessionsJson.length())
-            .map { parseSession(sessionsJson.getJSONObject(it), name) }
+            .map { parseSession(sessionsJson.getJSONObject(it), name, ExerciseType.of(type)) }
             .distinctBy { it.day } // the database allows one session per exercise and day
         return BackupExercise(
             name = name,
@@ -164,11 +191,13 @@ object Backup {
             createdAt = o.optLong("createdAt", 0L).coerceAtLeast(0L),
             days = Validation.days(o.optInt("days", 0)),
             sessions = sessions,
-            type = Validation.type(o.optString("type")),
+            type = type,
+            equipment = Validation.equipment(o.optString("equipment")),
+            machineSettings = Validation.machineSettings(o.optString("machineSettings")),
         )
     }
 
-    private fun parseSession(o: JSONObject, exerciseName: String): BackupSession {
+    private fun parseSession(o: JSONObject, exerciseName: String, type: ExerciseType): BackupSession {
         val setsJson = o.optJSONArray("sets") ?: JSONArray()
         if (setsJson.length() > MAX_SETS_PER_SESSION) {
             throw BackupException("La copia tiene demasiadas series en «$exerciseName».")
@@ -176,9 +205,14 @@ object Backup {
         val sets = (0 until setsJson.length()).map { i ->
             val s = setsJson.getJSONObject(i)
             BackupSet(
-                reps = Validation.reps(s.getInt("reps")),
+                // Reps, or seconds for timed and cardio exercises (larger limit).
+                reps = Validation.reps(s.getInt("reps"), type),
                 weight = Validation.weight(s.getDouble("weight")),
                 done = s.optBoolean("done", true),
+                distance = Validation.cardio(s.optDouble("distance", 0.0), Validation.MAX_DISTANCE_KM),
+                speed = Validation.cardio(s.optDouble("speed", 0.0), Validation.MAX_SPEED_KMH),
+                incline = Validation.cardio(s.optDouble("incline", 0.0), Validation.MAX_INCLINE),
+                level = Validation.level(s.optInt("level", 0)),
             )
         }
         return BackupSession(

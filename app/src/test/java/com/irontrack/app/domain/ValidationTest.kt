@@ -30,12 +30,26 @@ class ValidationTest {
 
     @Test
     fun bodyWeightIsRoundedAndClamped() {
-        assertEquals(72.4, Validation.bodyWeight(72.36)!!, 0.0)
+        assertEquals(72.36, Validation.bodyWeight(72.364)!!, 0.0)
         assertEquals(Validation.MIN_BODY_WEIGHT_KG, Validation.bodyWeight(3.0)!!, 0.0)
         assertEquals(Validation.MAX_BODY_WEIGHT_KG, Validation.bodyWeight(9_999.0)!!, 0.0)
         assertEquals(null, Validation.bodyWeight(Double.NaN))
         assertEquals("TIME", Validation.type("TIME"))
         assertEquals("WEIGHT", Validation.type("'; DROP TABLE"))
+    }
+
+    @Test
+    fun setValuesDependOnTheExerciseType() {
+        assertEquals(Validation.MAX_REPS, Validation.reps(5_000, ExerciseType.WEIGHT))
+        assertEquals(5_000, Validation.reps(5_000, ExerciseType.CARDIO))
+        assertEquals(Validation.MAX_SECONDS, Validation.reps(99_999, ExerciseType.TIME))
+        assertEquals(0.0, Validation.cardio(Double.NaN, Validation.MAX_SPEED_KMH), 0.0)
+        assertEquals(Validation.MAX_INCLINE, Validation.cardio(99.0, Validation.MAX_INCLINE), 0.0)
+        assertEquals(Validation.MAX_LEVEL, Validation.level(1_000))
+        assertEquals("MACHINE", Validation.equipment("MACHINE"))
+        assertEquals("", Validation.equipment("rocket"))
+        assertEquals("Asiento 4\nRespaldo 2", Validation.machineSettings(" Asiento 4\r\nRespaldo 2\u0007 "))
+        assertEquals(Validation.MAX_MACHINE_SETTINGS_LENGTH, Validation.machineSettings("x".repeat(1_000)).length)
     }
 
     @Test

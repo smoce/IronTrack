@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,7 +85,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.domain.ExerciseSummary
+import com.irontrack.app.domain.Equipment
 import com.irontrack.app.domain.ExerciseType
+import com.irontrack.app.domain.Units
 import com.irontrack.app.domain.Progress
 import com.irontrack.app.domain.Trend
 import com.irontrack.app.domain.WeekSummary
@@ -105,14 +108,27 @@ import com.irontrack.app.ui.theme.ProgressGreen
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-val MUSCLE_GROUPS = listOf("Pecho", "Espalda", "Piernas", "Hombros", "Bíceps", "Tríceps", "Core", "Otros")
+/** Muscle groups offered when creating an exercise. Legs are split into front (quads) and back (hamstrings, glutes). */
+val MUSCLE_GROUPS = listOf(
+    "Pecho", "Espalda", "Pierna anterior", "Pierna posterior", "Hombros", "Bíceps", "Tríceps", "Core", "Cardio", "Otros",
+)
+
+/** Display order of groups, including "Piernas" from before legs were split. */
+private val GROUP_ORDER = MUSCLE_GROUPS.toMutableList().apply { add(indexOf("Pierna posterior") + 1, "Piernas") }
+
+private fun groupIndex(group: String): Int = GROUP_ORDER.indexOf(group).let { if (it < 0) 99 else it }
 
 /** Day-picker value that means "all exercises". */
 private const val ALL_DAYS = 0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit, onOpenBodyWeight: () -> Unit) {
+fun ExercisesScreen(
+    repository: GymRepository,
+    onOpenExercise: (Long) -> Unit,
+    onOpenBodyWeight: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val vm: ExercisesViewModel = viewModel(factory = ExercisesViewModel.factory(repository))
     val items by vm.items.collectAsStateWithLifecycle()
     val weekSummary by vm.weekSummary.collectAsStateWithLifecycle()
@@ -123,6 +139,7 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit, o
 
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var showAssign by rememberSaveable { mutableStateOf(false) }
+    var showReorder by rememberSaveable { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Exercise?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -176,6 +193,13 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit, o
                                 importLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
                             },
                         )
+                        DropdownMenuItem(
+                            text = { Text("Ajustes") },
+                            onClick = {
+                                menuOpen = false
+                                onOpenSettings()
+                            },
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = FpBlack),
@@ -222,6 +246,7 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit, o
                         isToday = selectedDay == today.dayOfWeek,
                         count = visible.size,
                         onEdit = { showAssign = true },
+                        onReorder = { showReorder = true },
                     )
 
                     if (visible.isEmpty() && selectedDay != null) {
@@ -235,6 +260,8 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit, o
                     } else {
                         ExerciseList(
                             exercises = visible,
+                            // A day is a routine: shown in its order. "TODOS" is a catalog grouped by muscle.
+                            grouped = selectedDay == null,
                             showDays = selectedDay == null,
                             markDoneToday = selectedDay == today.dayOfWeek,
                             today = today,
@@ -251,9 +278,21 @@ fun ExercisesScreen(repository: GymRepository, onOpenExercise: (Long) -> Unit, o
         AddExerciseDialog(
             initialDays = selectedDay?.let(WeekDays::bit) ?: 0,
             onDismiss = { showAdd = false },
-            onConfirm = { name, group, days, type ->
-                vm.add(name, group, days, type)
+            onConfirm = { name, group, days, type, equipment ->
+                vm.add(name, group, days, type, equipment)
                 showAdd = false
+            },
+        )
+    }
+
+    if (showReorder && selectedDay != null) {
+        ReorderDialog(
+            day = selectedDay,
+            exercises = items.orEmpty().map { it.exercise }.filter { WeekDays.contains(it.days, selectedDay) },
+            onDismiss = { showReorder = false },
+            onConfirm = { ids ->
+                vm.reorder(ids)
+                showReorder = false
             },
         )
     }
@@ -372,7 +411,7 @@ private fun DayPill(
 }
 
 @Composable
-private fun DayHeader(day: DayOfWeek?, isToday: Boolean, count: Int, onEdit: () -> Unit) {
+private fun DayHeader(day: DayOfWeek?, isToday: Boolean, count: Int, onEdit: () -> Unit, onReorder: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -392,6 +431,11 @@ private fun DayHeader(day: DayOfWeek?, isToday: Boolean, count: Int, onEdit: () 
                 fontSize = 13.sp,
             )
         }
+        if (day != null && count > 1) {
+            TextButton(onClick = onReorder) {
+                Text("ORDENAR", color = FpYellow, fontWeight = FontWeight.Black)
+            }
+        }
         if (day != null) {
             TextButton(onClick = onEdit) {
                 Icon(Icons.Filled.Edit, contentDescription = null, tint = FpYellow, modifier = Modifier.size(16.dp))
@@ -405,24 +449,40 @@ private fun DayHeader(day: DayOfWeek?, isToday: Boolean, count: Int, onEdit: () 
 @Composable
 private fun ExerciseList(
     exercises: List<ExerciseSummary>,
+    grouped: Boolean,
     showDays: Boolean,
     markDoneToday: Boolean,
     today: LocalDate,
     onOpen: (Long) -> Unit,
     onLongClick: (Exercise) -> Unit,
 ) {
-    val grouped = exercises.groupBy { it.exercise.muscleGroup }
-        .toSortedMap(compareBy<String>({ MUSCLE_GROUPS.indexOf(it).let { i -> if (i < 0) 99 else i } }, { it }))
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        grouped.forEach { (group, list) ->
-            item(key = "h-$group") { SectionLabel(group) }
-            items(list, key = { it.exercise.id }) { summary ->
+        if (grouped) {
+            // Exercises arrive in routine order, which is kept inside each group.
+            exercises.groupBy { it.exercise.muscleGroup }
+                .toSortedMap(compareBy<String>({ groupIndex(it) }, { it }))
+                .forEach { (group, list) ->
+                    item(key = "h-$group") { SectionLabel(group) }
+                    items(list, key = { it.exercise.id }) { summary ->
+                        ExerciseCard(
+                            summary = summary,
+                            number = null,
+                            showDays = showDays,
+                            doneToday = markDoneToday && summary.lastDay == today,
+                            onClick = { onOpen(summary.exercise.id) },
+                            onLongClick = { onLongClick(summary.exercise) },
+                        )
+                    }
+                }
+        } else {
+            itemsIndexed(exercises, key = { _, it -> it.exercise.id }) { index, summary ->
                 ExerciseCard(
                     summary = summary,
+                    number = index + 1,
                     showDays = showDays,
                     doneToday = markDoneToday && summary.lastDay == today,
                     onClick = { onOpen(summary.exercise.id) },
@@ -437,6 +497,8 @@ private fun ExerciseList(
 @Composable
 private fun ExerciseCard(
     summary: ExerciseSummary,
+    /** Position in the day's routine, or null in the grouped catalog. */
+    number: Int?,
     showDays: Boolean,
     doneToday: Boolean,
     onClick: () -> Unit,
@@ -459,13 +521,16 @@ private fun ExerciseCard(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    summary.exercise.name,
+                    (number?.let { "$it. " } ?: "") + summary.exercise.name,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 val subtitle = buildList {
+                    // In a day's routine there are no group headers, so show the group on each card.
+                    if (number != null && summary.type != ExerciseType.CARDIO) add(summary.exercise.muscleGroup)
+                    Equipment.of(summary.exercise.equipment)?.let { add(it.label) }
                     if (showDays) add(WeekDays.label(summary.exercise.days) ?: "Sin día")
                     add(summary.lastDay?.let { "Último: ${Fmt.day(it)}" } ?: "Sin registros")
                 }.joinToString("  ·  ")
@@ -496,9 +561,10 @@ private fun ExerciseCard(
             if (last != null) {
                 val headline = summary.headline ?: 0.0
                 val (big, caption) = when (summary.type) {
-                    ExerciseType.WEIGHT -> Fmt.num(headline) to "KG MÁX"
+                    ExerciseType.WEIGHT -> Fmt.num(Units.toDisplay(headline)) to "${Units.symbol.uppercase()} MÁX"
                     ExerciseType.BODYWEIGHT -> "${headline.toInt()}" to "MEJOR SERIE"
                     ExerciseType.TIME -> Fmt.duration(headline.toInt()) to "MEJOR TIEMPO"
+                    ExerciseType.CARDIO -> Fmt.duration(headline.toInt()) to "TIEMPO"
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(big, color = FpYellow, fontSize = 28.sp, fontWeight = FontWeight.Black)
@@ -556,7 +622,7 @@ private fun AssignDayDialog(
         mutableStateOf(exercises.filter { WeekDays.contains(it.days, day) }.map { it.id }.toSet())
     }
     val sorted = exercises.sortedWith(
-        compareBy<Exercise>({ MUSCLE_GROUPS.indexOf(it.muscleGroup).let { i -> if (i < 0) 99 else i } }, { it.name.lowercase() }),
+        compareBy<Exercise>({ groupIndex(it.muscleGroup) }, { it.name.lowercase() }),
     )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -604,17 +670,31 @@ private fun AssignDayDialog(
 @Composable
 fun AddExerciseDialog(
     onDismiss: () -> Unit,
-    onConfirm: (name: String, group: String, days: Int, type: ExerciseType) -> Unit,
+    onConfirm: (name: String, group: String, days: Int, type: ExerciseType, equipment: Equipment?) -> Unit,
     initialName: String = "",
     initialGroup: String = MUSCLE_GROUPS.first(),
     initialDays: Int = 0,
     initialType: ExerciseType = ExerciseType.WEIGHT,
+    initialEquipment: Equipment? = null,
     title: String = "Nuevo ejercicio",
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var group by rememberSaveable { mutableStateOf(initialGroup) }
     var days by rememberSaveable { mutableIntStateOf(initialDays) }
     var type by rememberSaveable { mutableStateOf(initialType) }
+    var equipment by rememberSaveable { mutableStateOf(initialEquipment) }
+    val isCardio = type == ExerciseType.CARDIO
+    // Cardio exercises use a cardio machine and belong to the "Cardio" group; the others a strength tool.
+    val equipmentOptions = if (isCardio) Equipment.cardioMachines else Equipment.strength
+    val shownEquipment = equipment?.takeIf { it in equipmentOptions }
+    val shownGroup = when {
+        isCardio -> "Cardio"
+        group == "Cardio" -> MUSCLE_GROUPS.first() // switched from cardio to a strength type
+        else -> group
+    }
+    // "Cardio" is set automatically for cardio exercises; an old group (e.g. "Piernas") stays selectable.
+    val strengthGroups = MUSCLE_GROUPS - "Cardio"
+    val groups = if (group in strengthGroups || group == "Cardio") strengthGroups else strengthGroups + group
     val chipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = FpYellow,
         selectedLabelColor = FpBlack,
@@ -649,11 +729,27 @@ fun AddExerciseDialog(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("GRUPO MUSCULAR", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(if (isCardio) "MÁQUINA" else "MATERIAL", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MUSCLE_GROUPS.forEach { g ->
-                        FilterChip(selected = g == group, onClick = { group = g }, label = { Text(g) }, colors = chipColors)
+                    equipmentOptions.forEach { e ->
+                        FilterChip(
+                            selected = e == shownEquipment,
+                            // Tapping the selected one again clears it (equipment is optional).
+                            onClick = { equipment = if (e == shownEquipment) null else e },
+                            label = { Text(e.label) },
+                            colors = chipColors,
+                        )
+                    }
+                }
+                if (!isCardio) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("GRUPO MUSCULAR", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        groups.forEach { g ->
+                            FilterChip(selected = g == shownGroup, onClick = { group = g }, label = { Text(g) }, colors = chipColors)
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -682,7 +778,7 @@ fun AddExerciseDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name, group, days, type) }, enabled = name.isNotBlank()) {
+            TextButton(onClick = { onConfirm(name, shownGroup, days, type, shownEquipment) }, enabled = name.isNotBlank()) {
                 Text("GUARDAR", color = if (name.isNotBlank()) FpYellow else FpTextDim)
             }
         },
@@ -711,7 +807,7 @@ private fun WeekSummaryCard(summary: WeekSummary) {
                     buildList {
                         add(Fmt.count(summary.setsThisWeek, "serie", "series"))
                         add(Fmt.count(summary.daysThisWeek, "día", "días"))
-                        if (summary.volumeThisWeek > 0) add("${Fmt.num(summary.volumeThisWeek)} kg")
+                        if (summary.volumeThisWeek > 0) add(Fmt.volume(summary.volumeThisWeek))
                     }.joinToString("  ·  "),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
@@ -739,7 +835,7 @@ private fun WeekSummaryCard(summary: WeekSummary) {
                 Text("PASADA", color = FpTextDim, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
             }
             summary.groups
-                .sortedWith(compareBy({ MUSCLE_GROUPS.indexOf(it.group).let { i -> if (i < 0) 99 else i } }, { it.group }))
+                .sortedWith(compareBy({ groupIndex(it.group) }, { it.group }))
                 .forEach { g ->
                     val groupTrend = Progress.trend(g.setsThisWeek.toDouble(), g.setsLastWeek.toDouble())
                     Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -757,12 +853,64 @@ private fun WeekSummaryCard(summary: WeekSummary) {
             if (summary.volumeLastWeek > 0 || summary.volumeThisWeek > 0) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Volumen (ejercicios con peso): ${Fmt.num(summary.volumeThisWeek)} kg esta semana · " +
-                        "${Fmt.num(summary.volumeLastWeek)} kg la pasada",
+                    "Volumen (ejercicios con peso): ${Fmt.volume(summary.volumeThisWeek)} esta semana · " +
+                        "${Fmt.volume(summary.volumeLastWeek)} la pasada",
                     color = FpTextDim,
                     fontSize = 12.sp,
                 )
             }
         }
     }
+}
+
+/** Lets the user put a day's exercises in the order they do them. */
+@Composable
+private fun ReorderDialog(
+    day: DayOfWeek,
+    exercises: List<Exercise>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Long>) -> Unit,
+) {
+    var order by remember(exercises) { mutableStateOf(exercises) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FpSurface,
+        title = { Text("Orden del ${WeekDays.name(day).lowercase()}") },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                order.forEachIndexed { i, ex ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${i + 1}.", color = FpYellow, fontWeight = FontWeight.Black, modifier = Modifier.width(28.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(ex.name, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ex.muscleGroup, color = FpTextDim, fontSize = 12.sp)
+                        }
+                        IconButton(
+                            onClick = { order = order.toMutableList().apply { add(i - 1, removeAt(i)) } },
+                            enabled = i > 0,
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Subir ${ex.name}", tint = if (i > 0) FpYellow else FpSurfaceHigh)
+                        }
+                        IconButton(
+                            onClick = { order = order.toMutableList().apply { add(i + 1, removeAt(i)) } },
+                            enabled = i < order.lastIndex,
+                        ) {
+                            Icon(
+                                Icons.Filled.KeyboardArrowDown,
+                                contentDescription = "Bajar ${ex.name}",
+                                tint = if (i < order.lastIndex) FpYellow else FpSurfaceHigh,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(order.map { it.id }) }) { Text("GUARDAR", color = FpYellow, fontWeight = FontWeight.Black) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("CANCELAR", color = FpTextDim) } },
+    )
 }

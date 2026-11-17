@@ -19,6 +19,8 @@ data class WeekStats(
     /** Most reps (or seconds, for timed exercises) in a single set. */
     val bestSetReps: Int,
     val trainingDays: Int,
+    /** Cardio distance in km. */
+    val totalDistance: Double = 0.0,
 )
 
 enum class Trend { UP, DOWN, SAME, NONE }
@@ -30,20 +32,24 @@ enum class Metric {
     REPS,
     /** Best single set: most reps, or longest time. */
     BEST_SET,
+    /** Cardio distance. */
+    DISTANCE,
     ;
 
     fun label(type: ExerciseType): String = when (this) {
         MAX_WEIGHT -> if (type == ExerciseType.BODYWEIGHT) "Lastre máx." else "Peso máx."
         ONE_RM -> "1RM estimado"
         VOLUME -> "Volumen"
-        REPS -> if (type == ExerciseType.TIME) "Tiempo total" else "Reps totales"
-        BEST_SET -> if (type == ExerciseType.TIME) "Mejor tiempo" else "Mejor serie"
+        REPS -> if (type.isTimed) "Tiempo total" else "Reps totales"
+        BEST_SET -> if (type.isTimed) "Mejor tiempo" else "Mejor serie"
+        DISTANCE -> "Distancia"
     }
 
     /** "kg", "reps" or "s" (seconds, formatted as a duration by [format]). */
     fun unit(type: ExerciseType): String = when (this) {
         MAX_WEIGHT, ONE_RM, VOLUME -> "kg"
-        REPS, BEST_SET -> if (type == ExerciseType.TIME) "s" else "reps"
+        REPS, BEST_SET -> if (type.isTimed) "s" else "reps"
+        DISTANCE -> "km"
     }
 
     fun format(value: Double, type: ExerciseType): String = Fmt.value(value, unit(type))
@@ -54,6 +60,7 @@ enum class Metric {
         VOLUME -> week.volume
         REPS -> week.totalReps.toDouble()
         BEST_SET -> week.bestSetReps.toDouble()
+        DISTANCE -> week.totalDistance
     }
 }
 
@@ -112,6 +119,7 @@ object Progress {
                     totalReps = sets.sumOf { it.reps },
                     bestSetReps = sets.maxOf { it.reps },
                     trainingDays = entries.map { it.first }.distinct().size,
+                    totalDistance = sets.sumOf { it.distance },
                 )
             }
             .sortedBy { it.weekStart }

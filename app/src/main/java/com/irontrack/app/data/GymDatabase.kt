@@ -11,7 +11,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [Exercise::class, ExerciseSession::class, WorkSet::class, BodyWeight::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -44,7 +44,26 @@ abstract class GymDatabase : RoomDatabase() {
             "CREATE UNIQUE INDEX IF NOT EXISTS `index_body_weights_epochDay` ON `body_weights` (`epochDay`)",
         )
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        /**
+         * v5: equipment, routine order and machine settings per exercise; cardio fields per set.
+         * The initial order is alphabetical, as the list was sorted before.
+         */
+        val MIGRATION_4_5: Migration = SqlMigration(
+            4, 5,
+            "ALTER TABLE exercises ADD COLUMN equipment TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE exercises ADD COLUMN position INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE exercises ADD COLUMN machineSettings TEXT NOT NULL DEFAULT ''",
+            "UPDATE exercises SET position = (SELECT COUNT(*) FROM exercises e2 " +
+                "WHERE e2.name COLLATE NOCASE < exercises.name " +
+                "OR (e2.name COLLATE NOCASE = exercises.name AND e2.id < exercises.id))",
+            "ALTER TABLE sets ADD COLUMN distance REAL NOT NULL DEFAULT 0",
+            "ALTER TABLE sets ADD COLUMN speed REAL NOT NULL DEFAULT 0",
+            "ALTER TABLE sets ADD COLUMN incline REAL NOT NULL DEFAULT 0",
+            "ALTER TABLE sets ADD COLUMN level INTEGER NOT NULL DEFAULT 0",
+        )
+
+        val ALL_MIGRATIONS: Array<Migration> =
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         @Volatile
         private var instance: GymDatabase? = null

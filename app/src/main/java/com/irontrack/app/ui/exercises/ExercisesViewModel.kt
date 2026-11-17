@@ -13,6 +13,7 @@ import com.irontrack.app.data.BackupData
 import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.domain.ExerciseSummary
+import com.irontrack.app.domain.Equipment
 import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.WeekSummary
 import com.irontrack.app.domain.WeeklySummary
@@ -61,9 +62,14 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
         .map { list -> WeeklySummary.compute(list, LocalDate.now()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun add(name: String, group: String, days: Int, type: ExerciseType) {
+    fun add(name: String, group: String, days: Int, type: ExerciseType, equipment: Equipment?) {
         if (name.isBlank()) return
-        viewModelScope.launch { repository.addExercise(name, group, days, type) }
+        viewModelScope.launch { repository.addExercise(name, group, days, type, equipment) }
+    }
+
+    fun reorder(orderedIds: List<Long>) {
+        val all = items.value?.map { it.exercise } ?: return
+        viewModelScope.launch { repository.reorder(all, orderedIds) }
     }
 
     fun setDayExercises(day: DayOfWeek, ids: Set<Long>) {

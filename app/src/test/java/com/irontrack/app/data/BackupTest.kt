@@ -25,7 +25,16 @@ class BackupTest {
                 BackupSession(LocalDate.of(2026, 11, 16), "", listOf(BackupSet(8, 65.0, true))),
             ),
         ),
-        BackupExercise("Dominadas", "Espalda", 0, 0, emptyList(), type = "BODYWEIGHT"),
+        BackupExercise("Dominadas", "Espalda", 0, 0, emptyList(), type = "BODYWEIGHT", equipment = "OTHER"),
+        BackupExercise(
+            "Prensa", "Pierna anterior", 0, 0, emptyList(), type = "WEIGHT", equipment = "MACHINE",
+            machineSettings = "Asiento 4\nRespaldo 2",
+        ),
+        BackupExercise(
+            "Cinta", "Cardio", 0, 0b1,
+            listOf(BackupSession(LocalDate.of(2026, 11, 10), "", listOf(BackupSet(1_800, 0.0, true, 4.2, 10.5, 2.0, 0)))),
+            type = "CARDIO", equipment = "TREADMILL",
+        ),
     )
     private val weights = listOf(BackupBodyWeight(LocalDate.of(2026, 11, 9), 75.4), BackupBodyWeight(LocalDate.of(2026, 11, 16), 74.9))
 
@@ -83,9 +92,10 @@ class BackupTest {
         """.trimIndent()
         val data = Backup.fromJson(json)
         assertEquals("WEIGHT", data.exercises.single().type) // unknown type falls back to weight
+        assertEquals("", data.exercises.single().equipment) // optional field missing
         // Clamped to the minimum, one entry per day, rounded to 0.1 kg.
         assertEquals(
-            listOf(BackupBodyWeight(LocalDate.of(2026, 11, 9), 20.0), BackupBodyWeight(LocalDate.of(2026, 11, 10), 72.4)),
+            listOf(BackupBodyWeight(LocalDate.of(2026, 11, 9), 20.0), BackupBodyWeight(LocalDate.of(2026, 11, 10), 72.36)),
             data.bodyWeights,
         )
         // A backup made before body weights existed.

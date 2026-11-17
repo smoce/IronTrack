@@ -9,18 +9,26 @@ enum class RecordType {
     VOLUME,
     /** Most reps in one set, or longest time for timed exercises. */
     REPS,
+    /** Cardio: total time of one session. */
+    SESSION_TIME,
+    /** Cardio: total distance of one session. */
+    DISTANCE,
     ;
 
     fun label(type: ExerciseType): String = when (this) {
         MAX_WEIGHT -> if (type == ExerciseType.BODYWEIGHT) "Lastre máximo" else "Peso máximo"
         ONE_RM -> "1RM estimado"
         VOLUME -> "Volumen en una sesión"
-        REPS -> if (type == ExerciseType.TIME) "Mejor tiempo" else "Reps en una serie"
+        REPS -> if (type.isTimed) "Mejor tiempo" else "Reps en una serie"
+        SESSION_TIME -> "Sesión más larga"
+        DISTANCE -> "Distancia en una sesión"
     }
 
     fun unit(type: ExerciseType): String = when (this) {
         MAX_WEIGHT, ONE_RM, VOLUME -> "kg"
-        REPS -> if (type == ExerciseType.TIME) "s" else "reps"
+        REPS -> if (type.isTimed) "s" else "reps"
+        SESSION_TIME -> "s"
+        DISTANCE -> "km"
     }
 
     fun format(value: Double, type: ExerciseType): String = Fmt.value(value, unit(type))
@@ -75,6 +83,8 @@ object Records {
             RecordType.ONE_RM -> sets.maxOf { Progress.epley(it.weight, it.reps) }
             RecordType.VOLUME -> sets.sumOf { it.weight * it.reps }
             RecordType.REPS -> sets.maxOf { it.reps }.toDouble()
+            RecordType.SESSION_TIME -> sets.sumOf { it.reps }.toDouble()
+            RecordType.DISTANCE -> sets.sumOf { it.distance }
         }
     }
 

@@ -8,6 +8,7 @@ import com.irontrack.app.data.Exercise
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.data.SessionWithSets
 import com.irontrack.app.data.WorkSet
+import com.irontrack.app.domain.Equipment
 import com.irontrack.app.domain.ExerciseType
 import com.irontrack.app.domain.Progress
 import com.irontrack.app.domain.RecordEntry
@@ -26,6 +27,7 @@ data class DetailState(
     val loaded: Boolean = false,
     val exercise: Exercise? = null,
     val type: ExerciseType = ExerciseType.WEIGHT,
+    val equipment: Equipment? = null,
     /** Latest body weight on or before the selected day, for relative strength. */
     val bodyWeight: Double? = null,
     val day: LocalDate = LocalDate.now(),
@@ -65,6 +67,7 @@ class ExerciseDetailViewModel(
             loaded = true,
             exercise = item?.exercise,
             type = type,
+            equipment = Equipment.of(item?.exercise?.equipment),
             bodyWeight = weights.lastOrNull { it.epochDay <= epoch }?.kg,
             day = d,
             sets = current?.sets.orEmpty(),
@@ -113,10 +116,14 @@ class ExerciseDetailViewModel(
         viewModelScope.launch { repository.setNote(exerciseId, d, note) }
     }
 
-    fun edit(name: String, group: String, days: Int, type: ExerciseType) {
+    fun setMachineSettings(text: String) {
+        viewModelScope.launch { repository.setMachineSettings(exerciseId, text) }
+    }
+
+    fun edit(name: String, group: String, days: Int, type: ExerciseType, equipment: Equipment?) {
         val exercise = state.value.exercise ?: return
         if (name.isBlank()) return
-        viewModelScope.launch { repository.editExercise(exercise, name, group, days, type) }
+        viewModelScope.launch { repository.editExercise(exercise, name, group, days, type, equipment) }
     }
 
     fun delete(onDone: () -> Unit) {

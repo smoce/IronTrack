@@ -15,7 +15,11 @@ Its yellow-and-black look is inspired by Fitness Park.
   - **Peso** (weight): reps × kg, e.g. bench press.
   - **Peso corporal** (bodyweight): reps, plus optional added weight, e.g. pull-ups.
   - **Tiempo** (time): seconds per set, e.g. plank.
-  Progress metrics, records and totals adapt to the type (best set, best time…).
+  - **Cardio**: minutes on a machine (*cinta*, *elíptica*, *remo*, *bicicleta*, *escaladora* or other). Each machine shows its own options: speed (km/h), incline (%), level and distance (km).
+  Progress metrics, records and totals adapt to the type (best set, best time, total time, distance…).
+- **Equipment**: strength exercises can say what they are done with: *barra* (barbell), *mancuernas* (dumbbells), *máquina* (machine), *polea* (cable) or other. Machines and cables have a **machine setup** note (seat height, backrest, pulley position…) shown at the top of the workout.
+- **Muscle groups** split the legs into *pierna anterior* (front: quads) and *pierna posterior* (back: hamstrings and glutes).
+- **Routine order**: on a day's view, exercises are numbered in the order you do them; **ORDENAR** lets you move them up and down. The *TODOS* view groups them by muscle.
 - **Workout** (per day): add or remove sets. Each set has **reps** and **weight (kg)**, adjustable with −/+ buttons or by typing. Weight steps are 2.5 kg.
   - A new set is pre-filled from the same set of your previous session.
   - On a day with no sets, **REPETIR SESIÓN ANTERIOR** copies all the previous session's sets in one tap, as pending sets to tick off.
@@ -31,14 +35,15 @@ Its yellow-and-black look is inspired by Fitness Park.
 - **Weekly summary**: a card on the home screen shows this week's done sets, training days and volume against last week; tap it to see sets per muscle group.
 - **Body weight**: log your weight from the ⋮ menu (one entry per day) and see its chart and changes. Weight exercises then show your **relative strength** (estimated 1RM ÷ body weight) in the Progress tab.
 - **Backup**: the ⋮ menu on the home screen can **export** all data (including body weight) to a JSON file (Drive, Downloads…) and **import** it back. Importing replaces all current data after a confirmation.
-- **Automatic updates**: every push to `main` publishes a new version, and the app installs it by itself (see below).
+- **Settings** (⋮ menu → *Ajustes*): show and type weights in **kilograms or pounds**. Everything is stored in kg, so switching never changes your data.
+- **Automatic updates**: every push to `main` publishes a new version, and the app installs it by itself (see below). After an update, a **"Novedades"** pop-up lists what changed (it can be shown again from *Ajustes*).
 
 All data is stored on the device in a Room (SQLite) database. No account needed; internet is only used to check for updates.
 
 ## Automatic updates
 
 1. Every push to `main` (except Markdown-only changes) runs [`.github/workflows/release.yml`](.github/workflows/release.yml): it runs the unit tests, builds the release APK, signs it and publishes it as a GitHub Release tagged `v1.<versionCode>` with the asset `irontrack.apk`. The version code is `run number + 2`, so it always grows.
-2. When the app comes to the foreground (at most once an hour) it asks the GitHub API for the latest release. If it is newer, it downloads the APK, verifies it and opens the system *"Update this app?"* dialog. A yellow banner shows the progress; tap **Ver novedades** to read what changed (one line per commit since the previous release).
+2. When the app comes to the foreground (at most once an hour) it asks the GitHub API for the latest release. If it is newer, it downloads the APK, verifies it and opens the system *"Update this app?"* dialog. A yellow banner shows the progress; tap **Ver novedades** to read what changed. The notes are one line per change since the previous release: the `- ` bullets of each commit body, or the commit subject when it has none. CI also bundles them into the APK (`assets/whatsnew.txt`, not committed), so the app shows them once after updating, even offline. Local builds have no notes and never show the pop-up.
 3. The first time, Android asks you to allow IronTrack to *install unknown apps*; the banner's **PERMITIR** button opens that setting.
 
 **First install on a phone**: open the [latest release](https://github.com/smoce/IronTrack/releases/latest) in the phone's browser, download `irontrack.apk` and install it. An older copy signed with a different key (for example a debug build) must be uninstalled first.
@@ -87,6 +92,7 @@ app/src/main/java/com/irontrack/app/
     ├── components/  Numeric stepper, trend badge, …
     ├── exercises/   Home screen: day picker, weekly summary and exercise list
     ├── bodyweight/  Body weight log
+    ├── settings/    Settings (kg / lb)
     └── detail/      Exercise detail: Workout, Progress (chart) and History tabs
 ```
 
@@ -97,7 +103,7 @@ app/src/main/java/com/irontrack/app/
 - **Update integrity** (`update/Updater.kt`): HTTPS only, the APK must come from this repository's release URL, its size is capped and its SHA-256 must match the digest GitHub reports, and its package name and version code must match the release. Android also rejects any update not signed with the same key as the installed app. The install-result receiver is not exported. Debug builds never self-update.
 - **Minimal attack surface**: the only exported component is the launcher activity, which reads no intent data. The release build is not debuggable.
 - **SQL injection safe**: every query goes through Room with bound parameters.
-- **Input validation** (`domain/Validation.kt`): exercise names have control characters stripped and are capped at 50 characters; notes keep line breaks and are capped at 500. Reps are clamped to 0–999, weight to 0–1000 kg (NaN/∞ rejected), the day mask to 7 bits, body weight to 20–400 kg (rounded to 0.1), and unknown exercise types fall back to weight. These limits are enforced in the UI and again in the repository.
+- **Input validation** (`domain/Validation.kt`): exercise names have control characters stripped and are capped at 50 characters; notes keep line breaks and are capped at 500. Reps are clamped to 0–999 (timed and cardio sets to 6 hours), weight to 0–1000 kg (NaN/∞ rejected), cardio speed, incline, level and distance to sensible ranges, the day mask to 7 bits, body weight to 20–400 kg (rounded to 0.01), machine setups to 300 characters, and unknown exercise types fall back to weight. These limits are enforced in the UI and again in the repository.
 - **Imported files are untrusted** (`data/Backup.kt`): files over 10 MB and backups with too many exercises, sessions or sets are refused, every value goes through the same validation, and the import runs in one transaction, so a bad file never leaves half-imported data.
 - **Android backup**: explicit rules (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`) limit Android backup and device-to-device transfer to the workout database only.
 - **Release hardening**: R8 code shrinking/obfuscation and resource shrinking are enabled.
@@ -105,11 +111,11 @@ app/src/main/java/com/irontrack/app/
 
 ## Data model
 
-- `Exercise`: name, muscle group, `days` (bitmask, bit 0 = Monday … bit 6 = Sunday) and `type` (`WEIGHT`, `BODYWEIGHT` or `TIME`).
+- `Exercise`: name, muscle group, `days` (bitmask, bit 0 = Monday … bit 6 = Sunday) `type` (`WEIGHT`, `BODYWEIGHT`, `TIME` or `CARDIO`), `equipment` (an `Equipment` name or empty), `position` (routine order) and `machineSettings`.
 - `ExerciseSession`: one per exercise and day (`epochDay`), with an optional `note`.
-- `WorkSet`: reps, weight and `done`, ordered by `position` within a session. For timed exercises `reps` holds seconds; for bodyweight ones `weight` is the added weight.
+- `WorkSet`: reps, weight and `done`, ordered by `position` within a session. For timed and cardio exercises `reps` holds seconds; for bodyweight ones `weight` is the added weight. Cardio sets also use `distance`, `speed`, `incline` and `level` (0 = not used).
 - `BodyWeight`: kg per day (`epochDay`, unique).
 
 Deleting an exercise cascades to its sessions and sets.
 
-**Migrations** keep existing data: `1 → 2` adds `days`; `2 → 3` adds `note` and `done` (sets logged before v3 are marked as done); `3 → 4` adds the exercise `type` (existing exercises become `WEIGHT`) and the `body_weights` table. Room's exported schemas are committed in `app/schemas/`, and `MigrationTest` (a JVM test, so it runs in CI before every release) builds each old database from its schema, migrates it and checks that the result matches the newest schema and keeps the data. When you change an entity: bump the database version, add a migration to `GymDatabase.ALL_MIGRATIONS` and commit the new schema file.
+**Migrations** keep existing data: `1 → 2` adds `days`; `2 → 3` adds `note` and `done` (sets logged before v3 are marked as done); `3 → 4` adds the exercise `type` (existing exercises become `WEIGHT`) and the `body_weights` table; `4 → 5` adds equipment, routine order (initially alphabetical) and machine setup per exercise, and the cardio fields per set. Room's exported schemas are committed in `app/schemas/`, and `MigrationTest` (a JVM test, so it runs in CI before every release) builds each old database from its schema, migrates it and checks that the result matches the newest schema and keeps the data. When you change an entity: bump the database version, add a migration to `GymDatabase.ALL_MIGRATIONS` and commit the new schema file.

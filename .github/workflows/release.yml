@@ -47,6 +47,34 @@ jobs:
           # Version code 2 was the last manual build, so CI builds start at 3.
           echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 2))" >> "$GITHUB_ENV"
 
+      - name: Write release notes
+        # One line per change since the previous release: the "- " bullets of each commit body,
+        # or the commit subject when it has none. They are published with the release and baked
+        # into the APK (assets/whatsnew.txt), which the app shows once after updating.
+        run: |
+          PREVIOUS=$(git describe --tags --abbrev=0 --match 'v1.*' "$GITHUB_SHA^" 2>/dev/null || true)
+          mkdir -p app/src/main/assets
+          python3 - "$PREVIOUS" > notes.md <<'PY'
+          import subprocess, sys
+          previous = sys.argv[1]
+          args = ["git", "log", "--no-merges", "--format=%s%x1f%b%x1e"]
+          args += [f"{previous}..HEAD"] if previous else ["-1"]
+          out = subprocess.run(args, capture_output=True, text=True, check=True).stdout
+          lines = []
+          for entry in filter(None, (e.strip() for e in out.split("\x1e"))):
+              subject, _, body = entry.partition("\x1f")
+              bullets = []
+              for line in body.splitlines():
+                  if line.startswith("- "):
+                      bullets.append(line.strip())
+                  elif bullets and line.startswith("  ") and line.strip():
+                      bullets[-1] += " " + line.strip()  # wrapped bullet
+              lines += bullets or ["- " + subject.strip()]
+          print("\n".join(lines))
+          PY
+          cp notes.md app/src/main/assets/whatsnew.txt
+          cat notes.md
+
       - name: Test and build
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -57,13 +85,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk irontrack.apk
-          # Release notes: one line per commit since the previous release (shown in the app).
-          PREVIOUS=$(git describe --tags --abbrev=0 --match 'v1.*' "$GITHUB_SHA^" 2>/dev/null || true)
-          if [ -n "$PREVIOUS" ]; then
-            git log --no-merges --format='- %s' "$PREVIOUS..$GITHUB_SHA" > notes.md
-          else
-            git log -1 --format='- %s' "$GITHUB_SHA" > notes.md
-          fi
           gh release create "v1.$VERSION_CODE" irontrack.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

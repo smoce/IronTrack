@@ -19,6 +19,12 @@ data class Exercise(
     @ColumnInfo(defaultValue = "0") val days: Int = 0,
     /** How sets are measured: an [com.irontrack.app.domain.ExerciseType] name (WEIGHT, BODYWEIGHT, TIME). */
     @ColumnInfo(defaultValue = "'WEIGHT'") val type: String = "WEIGHT",
+    /** An [com.irontrack.app.domain.Equipment] name, or "" when not specified. */
+    @ColumnInfo(defaultValue = "''") val equipment: String = "",
+    /** User-defined routine order (lower first). */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    /** Free-text machine setup, e.g. "Asiento: 4 · Respaldo: 2". */
+    @ColumnInfo(defaultValue = "''") val machineSettings: String = "",
 )
 
 /** A session of one exercise on a given day. There is at most one per exercise and day. */
@@ -45,7 +51,8 @@ data class ExerciseSession(
 
 /**
  * A set. Its fields depend on the exercise type: WEIGHT = reps and kg, BODYWEIGHT = reps and
- * added weight (kg, usually 0), TIME = seconds in [reps] (weight unused).
+ * added weight (kg, usually 0), TIME = seconds in [reps] (weight unused), CARDIO = seconds in
+ * [reps] plus the machine settings below (0 = not used).
  */
 @Entity(
     tableName = "sets",
@@ -67,6 +74,14 @@ data class WorkSet(
     val weight: Double,
     /** Ticked by the user once the set is actually performed. Only done sets count for progress and records. */
     @ColumnInfo(defaultValue = "0") val done: Boolean = false,
+    /** Cardio: distance in km. */
+    @ColumnInfo(defaultValue = "0") val distance: Double = 0.0,
+    /** Cardio: speed in km/h. */
+    @ColumnInfo(defaultValue = "0") val speed: Double = 0.0,
+    /** Cardio: incline in %. */
+    @ColumnInfo(defaultValue = "0") val incline: Double = 0.0,
+    /** Cardio: resistance level. */
+    @ColumnInfo(defaultValue = "0") val level: Int = 0,
 )
 
 /** The user's body weight on a day (at most one entry per day). */

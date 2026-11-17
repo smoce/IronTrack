@@ -48,7 +48,7 @@ class RecordsTest {
             session(monday.plusDays(4), 8 to 70.0),
         )
         val beaten = Records.beatenOn(sessions, monday.plusDays(2)).map { it.type }
-        assertEquals(RecordType.entries.toList() - RecordType.REPS, beaten)
+        assertEquals(listOf(RecordType.MAX_WEIGHT, RecordType.ONE_RM, RecordType.VOLUME), beaten)
         // Later days do not matter for the day being viewed.
         assertEquals(62.5, Records.beatenOn(sessions, monday.plusDays(2)).first().value, 0.0)
     }

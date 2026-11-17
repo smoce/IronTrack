@@ -1,16 +1,24 @@
 package com.irontrack.app.domain
 
+import com.irontrack.app.data.WorkSet
+
 /**
  * How an exercise's sets are measured. Stored by name in Exercise.type.
  * - WEIGHT: reps × kg (bench press).
  * - BODYWEIGHT: reps, plus optional added weight in kg (pull-ups, dips).
  * - TIME: seconds, stored in the set's reps field (plank).
+ * - CARDIO: minutes (stored as seconds in reps) on a cardio machine, plus the machine's
+ *   settings (speed, incline, level, distance) in the set's extra columns.
  */
 enum class ExerciseType(val label: String) {
     WEIGHT("Peso"),
     BODYWEIGHT("Peso corporal"),
     TIME("Tiempo"),
+    CARDIO("Cardio"),
     ;
+
+    /** True when the set's reps field holds seconds. */
+    val isTimed: Boolean get() = this == TIME || this == CARDIO
 
     /** Metrics that make sense for this type, the first one being the headline metric. */
     val metrics: List<Metric>
@@ -18,6 +26,7 @@ enum class ExerciseType(val label: String) {
             WEIGHT -> listOf(Metric.MAX_WEIGHT, Metric.ONE_RM, Metric.VOLUME, Metric.REPS)
             BODYWEIGHT -> listOf(Metric.BEST_SET, Metric.REPS, Metric.MAX_WEIGHT)
             TIME -> listOf(Metric.BEST_SET, Metric.REPS)
+            CARDIO -> listOf(Metric.REPS, Metric.DISTANCE)
         }
 
     val primaryMetric: Metric get() = metrics.first()
@@ -28,17 +37,37 @@ enum class ExerciseType(val label: String) {
             WEIGHT -> listOf(RecordType.MAX_WEIGHT, RecordType.ONE_RM, RecordType.VOLUME, RecordType.REPS)
             BODYWEIGHT -> listOf(RecordType.REPS, RecordType.MAX_WEIGHT)
             TIME -> listOf(RecordType.REPS)
+            CARDIO -> listOf(RecordType.SESSION_TIME, RecordType.DISTANCE)
         }
 
     /** Values a new set starts with when there is no previous set to copy. */
-    val defaultReps: Int get() = if (this == TIME) 30 else 10
+    val defaultReps: Int
+        get() = when (this) {
+            TIME -> 30
+            CARDIO -> 20 * 60
+            else -> 10
+        }
     val defaultWeight: Double get() = if (this == WEIGHT) 20.0 else 0.0
 
-    /** One set as text: "8 × 62,5 kg", "10 reps (+5 kg)", "1:30 min". */
+    /** Highest value of the set's reps field (reps, or seconds for timed types). */
+    val maxReps: Int get() = if (isTimed) Validation.MAX_SECONDS else Validation.MAX_REPS
+
+    /** One set as text: "8 × 62,5 kg", "10 reps (+5 kg)", "1:30 min", "20:00 min · 10 km/h · 3 km". */
+    fun formatSet(set: WorkSet): String = when (this) {
+        CARDIO -> buildList {
+            add(Fmt.duration(set.reps))
+            if (set.level > 0) add("nivel ${set.level}")
+            if (set.speed > 0) add("${Fmt.num(set.speed)} km/h")
+            if (set.incline > 0) add("${Fmt.num(set.incline)} %")
+            if (set.distance > 0) add("${Fmt.num(set.distance)} km")
+        }.joinToString(" · ")
+        else -> formatSet(set.reps, set.weight)
+    }
+
     fun formatSet(reps: Int, weight: Double): String = when (this) {
-        WEIGHT -> "$reps × ${Fmt.num(weight)} kg"
-        BODYWEIGHT -> if (weight > 0) "$reps reps (+${Fmt.num(weight)} kg)" else "$reps reps"
-        TIME -> Fmt.duration(reps)
+        WEIGHT -> "$reps × ${Fmt.weight(weight)}"
+        BODYWEIGHT -> if (weight > 0) "$reps reps (+${Fmt.weight(weight)})" else "$reps reps"
+        TIME, CARDIO -> Fmt.duration(reps)
     }
 
     companion object {

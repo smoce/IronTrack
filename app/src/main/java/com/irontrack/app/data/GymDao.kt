@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 interface GymDao {
 
     @Transaction
-    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM exercises ORDER BY position, name COLLATE NOCASE")
     fun observeExercisesWithHistory(): Flow<List<ExerciseWithHistory>>
 
     @Transaction
@@ -24,6 +24,20 @@ interface GymDao {
 
     @Insert
     suspend fun insertExercise(exercise: Exercise): Long
+
+    /** Position for a new exercise: after all the others. */
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM exercises")
+    suspend fun nextPosition(): Int
+
+    @Query("UPDATE exercises SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Int)
+
+    @Query("UPDATE exercises SET machineSettings = :text WHERE id = :id")
+    suspend fun setMachineSettings(id: Long, text: String)
+
+    /** Type of the exercise a session belongs to. */
+    @Query("SELECT e.type FROM exercises e JOIN sessions s ON s.exerciseId = e.id WHERE s.id = :sessionId")
+    suspend fun typeForSession(sessionId: Long): String?
 
     @Update
     suspend fun updateExercise(exercise: Exercise)
@@ -82,7 +96,7 @@ interface GymDao {
     suspend fun deleteAllExercises()
 
     @Transaction
-    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
+    @Query("SELECT * FROM exercises ORDER BY position, name COLLATE NOCASE")
     suspend fun allExercisesWithHistory(): List<ExerciseWithHistory>
 
     // --- Body weight ---

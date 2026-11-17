@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.irontrack.app.data.BodyWeight
 import com.irontrack.app.data.GymRepository
 import com.irontrack.app.domain.Fmt
+import com.irontrack.app.domain.Units
 import com.irontrack.app.domain.Validation
 import com.irontrack.app.ui.components.SectionLabel
 import com.irontrack.app.ui.components.StepperField
@@ -133,7 +134,7 @@ fun BodyWeightScreen(repository: GymRepository, onBack: () -> Unit) {
                     LineChartCard(
                         title = "PESO · ÚLTIMOS ${shown.size} REGISTROS",
                         dates = shown.map { LocalDate.ofEpochDay(it.epochDay) },
-                        values = shown.map { it.kg },
+                        values = shown.map { Units.toDisplay(it.kg) },
                     )
                 }
             }
@@ -159,23 +160,24 @@ fun BodyWeightScreen(repository: GymRepository, onBack: () -> Unit) {
 
 @Composable
 private fun TodayCard(initialKg: Double, updating: Boolean, onSave: (Double) -> Unit) {
-    var kg by rememberSaveable(initialKg) { mutableDoubleStateOf(initialKg) }
+    // Edited in the chosen unit, saved in kg.
+    var shown by rememberSaveable(initialKg) { mutableDoubleStateOf(Math.round(Units.toDisplay(initialKg) * 10) / 10.0) }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("HOY", color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         StepperField(
-            label = "KG",
-            value = kg,
+            label = Units.symbol.uppercase(),
+            value = shown,
             step = 0.1,
             decimals = true,
-            min = Validation.MIN_BODY_WEIGHT_KG,
-            max = Validation.MAX_BODY_WEIGHT_KG,
-            onValueChange = { kg = it },
+            min = Units.toDisplay(Validation.MIN_BODY_WEIGHT_KG),
+            max = Units.toDisplay(Validation.MAX_BODY_WEIGHT_KG),
+            onValueChange = { shown = Math.round(it * 10) / 10.0 },
         )
         Button(
-            onClick = { onSave(kg) },
+            onClick = { onSave(Units.fromDisplay(shown)) },
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = FpYellow, contentColor = FpBlack),
@@ -192,9 +194,9 @@ private fun SummaryCard(entries: List<BodyWeight>) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Change("ACTUAL", "${Fmt.num(latest.kg)} kg", null)
-        Change("VS. HACE 1 MES", monthAgo?.let { Fmt.signed(latest.kg - it.kg) + " kg" } ?: "—", monthAgo?.let { latest.kg - it.kg })
-        Change("VS. INICIO", if (entries.size > 1) Fmt.signed(latest.kg - first.kg) + " kg" else "—", null)
+        Change("ACTUAL", Fmt.bodyWeight(latest.kg), null)
+        Change("VS. HACE 1 MES", monthAgo?.let { Fmt.signedValue(latest.kg - it.kg, "kg") } ?: "—", monthAgo?.let { latest.kg - it.kg })
+        Change("VS. INICIO", if (entries.size > 1) Fmt.signedValue(latest.kg - first.kg, "kg") else "—", null)
     }
 }
 
@@ -219,11 +221,11 @@ private fun EntryRow(entry: BodyWeight, previous: BodyWeight?, onDelete: () -> U
     ) {
         Text(Fmt.day(LocalDate.ofEpochDay(entry.epochDay)), color = Color.White, modifier = Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
-            Text("${Fmt.num(entry.kg)} kg", color = FpYellow, fontWeight = FontWeight.Black)
+            Text(Fmt.bodyWeight(entry.kg), color = FpYellow, fontWeight = FontWeight.Black)
             if (previous != null) {
                 val diff = entry.kg - previous.kg
                 // Neutral colours: gaining or losing weight is not good or bad by itself.
-                Text(Fmt.signed(diff), color = if (diff > 0) ProgressGreen.copy(alpha = 0.8f) else if (diff < 0) ProgressRed.copy(alpha = 0.8f) else FpTextDim, fontSize = 12.sp)
+                Text(Fmt.signedValue(diff, "kg"), color = if (diff > 0) ProgressGreen.copy(alpha = 0.8f) else if (diff < 0) ProgressRed.copy(alpha = 0.8f) else FpTextDim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.padding(start = 4.dp))

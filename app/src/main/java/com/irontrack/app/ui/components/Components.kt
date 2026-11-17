@@ -67,13 +67,13 @@ fun trendSymbol(trend: Trend): String = when (trend) {
     Trend.NONE -> "•"
 }
 
-/** Colored pill with an arrow and the difference, e.g. "▲ +5 kg". */
+/** Colored pill with an arrow and the difference, e.g. "▲ +5 kg". [unit] is a Metric unit ("kg" follows Settings). */
 @Composable
 fun TrendBadge(trend: Trend, diff: Double?, unit: String, modifier: Modifier = Modifier) {
     val color = trendColor(trend)
     val text = when {
         trend == Trend.NONE || diff == null -> "Sin comparar"
-        else -> "${trendSymbol(trend)} ${Fmt.signed(diff)} $unit"
+        else -> "${trendSymbol(trend)} ${Fmt.signedValue(diff, unit)}"
     }
     Box(
         modifier
