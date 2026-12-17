@@ -125,7 +125,7 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                             style = MaterialTheme.typography.titleLarge,
                         )
                         state.exercise?.let {
-                            val days = com.irontrack.app.domain.WeekDays.label(it.days)
+                            val days = com.irontrack.app.domain.RoutineDays.label(it.days)
                             Text(
                                 listOfNotNull(
                                     tr(it.muscleGroup).takeIf { _ -> state.type != ExerciseType.CARDIO },

@@ -15,7 +15,7 @@ data class Exercise(
     val name: String,
     val muscleGroup: String,
     val createdAt: Long = System.currentTimeMillis(),
-    /** Routine days as a bitmask: bit 0 = Monday … bit 6 = Sunday (see WeekDays). */
+    /** Routine days as a bitmask: bit 0 = day 1 … bit 6 = day 7 (see RoutineDays). */
     @ColumnInfo(defaultValue = "0") val days: Int = 0,
     /** How sets are measured: an [com.irontrack.app.domain.ExerciseType] name (WEIGHT, BODYWEIGHT, TIME). */
     @ColumnInfo(defaultValue = "'WEIGHT'") val type: String = "WEIGHT",

@@ -8,7 +8,7 @@ Its yellow-and-black look is inspired by Fitness Park.
 ## Features
 
 - **Weekly routine**: the home screen has a **TODOS · L M X J V S D** day picker (All · Mon … Sun) and opens on today.
-  - Each exercise can belong to one or more weekdays. Pick them when you create or edit the exercise, or use **ORGANIZAR** to tick which exercises belong to the selected day.
+  - The routine is split into numbered days (Day 1, Day 2…), not weekdays, so it fits any schedule. The home screen opens on the day due next (the one after the last day trained). Each exercise can belong to one or more days. Pick them when you create or edit the exercise, or use **ORGANIZAR** to tick which exercises belong to the selected day.
   - Days with exercises are shown in white and today has a yellow dot. A day with no exercises shows as a "rest day".
   - On today's view, exercises you have already logged are marked **✓ HECHO** (done).
 - **Exercises**: create, edit and delete exercises, grouped by muscle group. Long-press an exercise to delete it. Each exercise is measured by:
@@ -100,7 +100,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 ```
 app/src/main/java/com/irontrack/app/
 ├── data/        Room entities, DAO, database (with migrations), repository and JSON backup
-├── domain/      Weekly progress (Progress), personal records (Records), exercise types, weekly summary, weekday bitmask (WeekDays), validation, formatting
+├── domain/      Weekly progress (Progress), personal records (Records), exercise types, weekly summary, routine-day bitmask (RoutineDays), validation, formatting
 ├── update/      Self-updater from GitHub Releases
 └── ui/
     ├── theme/       Colors and typography
@@ -130,7 +130,7 @@ Every user-visible text is written in Spanish and goes through `tr("…")` (`dom
 
 ## Data model
 
-- `Exercise`: name, muscle group, `days` (bitmask, bit 0 = Monday … bit 6 = Sunday) `type` (`WEIGHT`, `BODYWEIGHT`, `TIME` or `CARDIO`), `equipment` (an `Equipment` name or empty), `position` (routine order) and `machineSettings`.
+- `Exercise`: name, muscle group, `days` (bitmask, bit 0 = day 1 … bit 6 = day 7) `type` (`WEIGHT`, `BODYWEIGHT`, `TIME` or `CARDIO`), `equipment` (an `Equipment` name or empty), `position` (routine order) and `machineSettings`.
 - `ExerciseSession`: one per exercise and day (`epochDay`), with an optional `note`.
 - `WorkSet`: reps, weight and `done`, ordered by `position` within a session. For timed and cardio exercises `reps` holds seconds; for bodyweight ones `weight` is the added weight. Cardio sets also use `distance`, `speed`, `incline` and `level` (0 = not used).
 - `BodyWeight`: kg per day (`epochDay`, unique).

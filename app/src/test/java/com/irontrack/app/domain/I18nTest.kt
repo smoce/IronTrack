@@ -5,7 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.time.DayOfWeek
 import java.time.LocalDate
 
 /**
@@ -56,14 +55,16 @@ class I18nTest {
     fun englishChangesTextsNumbersAndDates() {
         val day = LocalDate.of(2026, 11, 16)
         assertEquals("62,5", Fmt.num(62.5))
-        assertEquals("Lunes", WeekDays.name(DayOfWeek.MONDAY))
-        assertEquals("L · X", WeekDays.label(0b101))
+        assertEquals("Día 2", RoutineDays.name(2))
+        assertEquals("día 2", RoutineDays.nameInSentence(2))
+        assertEquals("D1 · D3", RoutineDays.label(0b101))
 
         I18n.language = Language.EN
         assertEquals("62.5", Fmt.num(62.5))
         assertEquals("1,250", Fmt.num(1250.0))
-        assertEquals("Monday", WeekDays.name(DayOfWeek.MONDAY))
-        assertEquals("M · W", WeekDays.label(0b101))
+        assertEquals("Day 2", RoutineDays.name(2))
+        assertEquals("Day 2", RoutineDays.nameInSentence(2))
+
         assertEquals("Today", Fmt.day(day, today = day))
         assertEquals("Monday 9 November", Fmt.day(day.minusDays(7), today = day))
         assertEquals("Version 1.9 ready to install.", tr("Versión %s lista para instalar.", "1.9"))

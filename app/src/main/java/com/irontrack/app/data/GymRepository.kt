@@ -71,9 +71,9 @@ class GymRepository(private val db: GymDatabase) {
     }
 
     /** Makes [exerciseIds] exactly the set of exercises assigned to [day]. */
-    suspend fun setDayExercises(all: List<Exercise>, day: java.time.DayOfWeek, exerciseIds: Set<Long>) {
+    suspend fun setDayExercises(all: List<Exercise>, day: Int, exerciseIds: Set<Long>) {
         val changed = all.mapNotNull { ex ->
-            val newDays = com.irontrack.app.domain.WeekDays.with(ex.days, day, ex.id in exerciseIds)
+            val newDays = com.irontrack.app.domain.RoutineDays.with(ex.days, day, ex.id in exerciseIds)
             if (newDays != ex.days) ex.copy(days = newDays) else null
         }
         if (changed.isNotEmpty()) dao.updateExercises(changed)

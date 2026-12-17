@@ -122,7 +122,7 @@ object I18n {
         "Aún no hay ejercicios" to "No exercises yet",
         "Pulsa «+ EJERCICIO» para añadir tu primer ejercicio y asignarlo a los días de tu rutina." to
             "Tap “+ EXERCISE” to add your first exercise and assign it to your routine days.",
-        "Día de descanso" to "Rest day",
+        "Día sin ejercicios" to "No exercises yet",
         "No hay ejercicios asignados al %s." to "No exercises assigned to %s.",
         "AÑADIR EJERCICIOS A ESTE DÍA" to "ADD EXERCISES TO THIS DAY",
         "¿Importar copia de seguridad?" to "Import backup?",
@@ -133,6 +133,7 @@ object I18n {
         "Se borrará también todo su historial de series." to "All its set history will be deleted too.",
         "Todos los ejercicios" to "All exercises",
         "Hoy · %s" to "Today · %s",
+        "Día %s" to "Day %s",
         "ORDENAR" to "REORDER",
         "ORGANIZAR" to "ORGANIZE",
         "Sin día" to "No day",

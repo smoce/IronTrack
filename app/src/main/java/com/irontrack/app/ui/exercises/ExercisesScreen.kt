@@ -99,7 +99,7 @@ import com.irontrack.app.domain.Trend
 import com.irontrack.app.domain.WeekSummary
 import com.irontrack.app.domain.Fmt
 import com.irontrack.app.domain.Validation
-import com.irontrack.app.domain.WeekDays
+import com.irontrack.app.domain.RoutineDays
 import com.irontrack.app.ui.components.BrandTitle
 import com.irontrack.app.ui.components.SectionLabel
 import com.irontrack.app.ui.components.TrendBadge
@@ -111,7 +111,6 @@ import com.irontrack.app.ui.theme.FpSurfaceHigh
 import com.irontrack.app.ui.theme.FpTextDim
 import com.irontrack.app.ui.theme.FpYellow
 import com.irontrack.app.ui.theme.ProgressGreen
-import java.time.DayOfWeek
 import java.time.LocalDate
 
 /** Muscle groups offered when creating an exercise. Legs are split into front (quads) and back (hamstrings, glutes). */
@@ -139,9 +138,13 @@ fun ExercisesScreen(
     val items by vm.items.collectAsStateWithLifecycle()
     val weekSummary by vm.weekSummary.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
-    // 1..7 = Monday..Sunday; 0 = all. Defaults to today.
-    var selected by rememberSaveable { mutableIntStateOf(today.dayOfWeek.value) }
-    val selectedDay: DayOfWeek? = if (selected == ALL_DAYS) null else DayOfWeek.of(selected)
+    // The routine day due today ("Día 2" after training "Día 1" last time), once the list loads.
+    val currentDay = items?.let { list -> RoutineDays.current(list.map { it.exercise.days to it.lastDay }, today) }
+    val dayCount = RoutineDays.shownCount(items.orEmpty().map { it.exercise.days })
+    // 1..7 = routine day; 0 = all; null = not chosen yet (follows the current day).
+    var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
+    val selected = (chosen ?: currentDay ?: ALL_DAYS).let { if (it > dayCount) ALL_DAYS else it }
+    val selectedDay: Int? = selected.takeIf { it != ALL_DAYS }
 
     var showAdd by rememberSaveable { mutableStateOf(false) }
     var showAssign by rememberSaveable { mutableStateOf(false) }
@@ -224,11 +227,12 @@ fun ExercisesScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             DayPicker(
                 selected = selected,
-                today = today.dayOfWeek,
+                dayCount = dayCount,
+                current = currentDay,
                 counts = items.orEmpty().let { list ->
-                    WeekDays.all.associateWith { d -> list.count { WeekDays.contains(it.exercise.days, d) } }
+                    (1..dayCount).associateWith { d -> list.count { RoutineDays.contains(it.exercise.days, d) } }
                 },
-                onSelect = { selected = it },
+                onSelect = { chosen = it },
             )
 
             weekSummary?.let { WeekSummaryCard(it) }
@@ -245,11 +249,11 @@ fun ExercisesScreen(
                 )
                 else -> {
                     val visible = if (selectedDay == null) list
-                    else list.filter { WeekDays.contains(it.exercise.days, selectedDay) }
+                    else list.filter { RoutineDays.contains(it.exercise.days, selectedDay) }
 
                     DayHeader(
                         day = selectedDay,
-                        isToday = selectedDay == today.dayOfWeek,
+                        isToday = selectedDay == currentDay,
                         count = visible.size,
                         onEdit = { showAssign = true },
                         onReorder = { showReorder = true },
@@ -258,8 +262,8 @@ fun ExercisesScreen(
                     if (visible.isEmpty() && selectedDay != null) {
                         EmptyState(
                             emoji = "😴",
-                            title = tr("Día de descanso"),
-                            text = tr("No hay ejercicios asignados al %s.", WeekDays.nameInSentence(selectedDay)),
+                            title = tr("Día sin ejercicios"),
+                            text = tr("No hay ejercicios asignados al %s.", RoutineDays.nameInSentence(selectedDay)),
                             action = tr("AÑADIR EJERCICIOS A ESTE DÍA"),
                             onAction = { showAssign = true },
                         )
@@ -269,7 +273,7 @@ fun ExercisesScreen(
                             // A day is a routine: shown in its order. "TODOS" is a catalog grouped by muscle.
                             grouped = selectedDay == null,
                             showDays = selectedDay == null,
-                            markDoneToday = selectedDay == today.dayOfWeek,
+                            markDoneToday = selectedDay != null,
                             today = today,
                             onOpen = onOpenExercise,
                             onLongClick = { toDelete = it },
@@ -282,7 +286,8 @@ fun ExercisesScreen(
 
     if (showAdd) {
         AddExerciseDialog(
-            initialDays = selectedDay?.let(WeekDays::bit) ?: 0,
+            initialDays = selectedDay?.let(RoutineDays::bit) ?: 0,
+            dayCount = dayCount,
             onDismiss = { showAdd = false },
             onConfirm = { name, group, days, type, equipment ->
                 vm.add(name, group, days, type, equipment)
@@ -294,7 +299,7 @@ fun ExercisesScreen(
     if (showReorder && selectedDay != null) {
         ReorderDialog(
             day = selectedDay,
-            exercises = items.orEmpty().map { it.exercise }.filter { WeekDays.contains(it.days, selectedDay) },
+            exercises = items.orEmpty().map { it.exercise }.filter { RoutineDays.contains(it.days, selectedDay) },
             onDismiss = { showReorder = false },
             onConfirm = { ids ->
                 vm.reorder(ids)
@@ -356,12 +361,13 @@ fun ExercisesScreen(
     }
 }
 
-/** "TODOS · L M X J V S D" row. Today is marked with a yellow dot. */
+/** "TODOS · 1 2 3…" row. The day due today is marked with a yellow dot. */
 @Composable
 private fun DayPicker(
     selected: Int,
-    today: DayOfWeek,
-    counts: Map<DayOfWeek, Int>,
+    dayCount: Int,
+    current: Int?,
+    counts: Map<Int, Int>,
     onSelect: (Int) -> Unit,
 ) {
     Row(
@@ -369,14 +375,14 @@ private fun DayPicker(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         DayPill(tr("TODOS"), selected == ALL_DAYS, dot = false, hasItems = true, Modifier.weight(1.7f)) { onSelect(ALL_DAYS) }
-        WeekDays.all.forEach { d ->
+        (1..dayCount).forEach { d ->
             DayPill(
-                label = WeekDays.letter(d),
-                selected = selected == d.value,
-                dot = d == today,
+                label = d.toString(),
+                selected = selected == d,
+                dot = d == current,
                 hasItems = (counts[d] ?: 0) > 0,
                 modifier = Modifier.weight(1f),
-            ) { onSelect(d.value) }
+            ) { onSelect(d) }
         }
     }
 }
@@ -420,7 +426,7 @@ private fun DayPill(
 }
 
 @Composable
-private fun DayHeader(day: DayOfWeek?, isToday: Boolean, count: Int, onEdit: () -> Unit, onReorder: () -> Unit) {
+private fun DayHeader(day: Int?, isToday: Boolean, count: Int, onEdit: () -> Unit, onReorder: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -429,8 +435,8 @@ private fun DayHeader(day: DayOfWeek?, isToday: Boolean, count: Int, onEdit: () 
             Text(
                 when {
                     day == null -> tr("Todos los ejercicios")
-                    isToday -> tr("Hoy · %s", WeekDays.name(day))
-                    else -> WeekDays.name(day)
+                    isToday -> tr("Hoy · %s", RoutineDays.name(day))
+                    else -> RoutineDays.name(day)
                 },
                 style = MaterialTheme.typography.titleLarge,
             )
@@ -544,7 +550,7 @@ private fun ExerciseCard(
                     // In a day's routine there are no group headers, so show the group on each card.
                     if (number != null && summary.type != ExerciseType.CARDIO) add(tr(summary.exercise.muscleGroup))
                     Equipment.of(summary.exercise.equipment)?.let { add(it.label) }
-                    if (showDays) add(WeekDays.label(summary.exercise.days) ?: tr("Sin día"))
+                    if (showDays) add(RoutineDays.label(summary.exercise.days) ?: tr("Sin día"))
                     add(summary.lastDay?.let { tr("Último: %s", Fmt.day(it)) } ?: tr("Sin registros"))
                 }.joinToString("  ·  ")
                 Text(subtitle, color = FpTextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -625,14 +631,14 @@ private fun EmptyState(
 /** Lets the user pick which exercises are done on [day]. */
 @Composable
 private fun AssignDayDialog(
-    day: DayOfWeek,
+    day: Int,
     exercises: List<Exercise>,
     onDismiss: () -> Unit,
     onConfirm: (Set<Long>) -> Unit,
     onCreateNew: () -> Unit,
 ) {
     var checked by remember(day) {
-        mutableStateOf(exercises.filter { WeekDays.contains(it.days, day) }.map { it.id }.toSet())
+        mutableStateOf(exercises.filter { RoutineDays.contains(it.days, day) }.map { it.id }.toSet())
     }
     val sorted = exercises.sortedWith(
         compareBy<Exercise>({ groupIndex(it.muscleGroup) }, { it.name.lowercase() }),
@@ -640,7 +646,7 @@ private fun AssignDayDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FpSurface,
-        title = { Text(tr("Ejercicios del %s", WeekDays.nameInSentence(day))) },
+        title = { Text(tr("Ejercicios del %s", RoutineDays.nameInSentence(day))) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 sorted.forEach { ex ->
@@ -689,6 +695,8 @@ fun AddExerciseDialog(
     initialDays: Int = 0,
     initialType: ExerciseType = ExerciseType.WEIGHT,
     initialEquipment: Equipment? = null,
+    /** Day chips to offer; more are shown if the exercise already has a later day. */
+    dayCount: Int = RoutineDays.MAX,
     title: String = tr("Nuevo ejercicio"),
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
@@ -769,19 +777,19 @@ fun AddExerciseDialog(
                 Text(tr("DÍAS DE LA RUTINA"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WeekDays.all.forEach { d ->
-                        val on = WeekDays.contains(days, d)
+                    (1..maxOf(dayCount, RoutineDays.of(days).maxOrNull() ?: 0)).forEach { d ->
+                        val on = RoutineDays.contains(days, d)
                         Box(
                             Modifier
                                 .weight(1f)
                                 .height(40.dp)
                                 .clip(CircleShape)
                                 .background(if (on) FpYellow else FpSurfaceHigh)
-                                .clickable { days = WeekDays.toggle(days, d) },
+                                .clickable { days = RoutineDays.toggle(days, d) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                WeekDays.letter(d),
+                                d.toString(),
                                 color = if (on) FpBlack else Color.White,
                                 fontWeight = FontWeight.Black,
                             )
@@ -889,7 +897,7 @@ private fun WeekSummaryCard(summary: WeekSummary) {
 /** Lets the user put a day's exercises in the order they do them. */
 @Composable
 private fun ReorderDialog(
-    day: DayOfWeek,
+    day: Int,
     exercises: List<Exercise>,
     onDismiss: () -> Unit,
     onConfirm: (List<Long>) -> Unit,
@@ -898,7 +906,7 @@ private fun ReorderDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FpSurface,
-        title = { Text(tr("Orden del %s", WeekDays.nameInSentence(day))) },
+        title = { Text(tr("Orden del %s", RoutineDays.nameInSentence(day))) },
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 order.forEachIndexed { i, ex ->

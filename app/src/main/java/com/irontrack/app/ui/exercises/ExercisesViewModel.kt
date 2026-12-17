@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.time.DayOfWeek
 
 /** A parsed backup waiting for the user to confirm that it replaces the current data. */
 data class ImportPreview(val data: BackupData) {
@@ -73,7 +72,7 @@ class ExercisesViewModel(private val repository: GymRepository) : ViewModel() {
         viewModelScope.launch { repository.reorder(all, orderedIds) }
     }
 
-    fun setDayExercises(day: DayOfWeek, ids: Set<Long>) {
+    fun setDayExercises(day: Int, ids: Set<Long>) {
         val all = items.value?.map { it.exercise } ?: return
         viewModelScope.launch { repository.setDayExercises(all, day, ids) }
     }

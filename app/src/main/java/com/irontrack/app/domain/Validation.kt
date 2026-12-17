@@ -21,7 +21,7 @@ object Validation {
     const val MAX_INCLINE = 40.0
     const val MAX_LEVEL = 50
 
-    /** Mask with only the 7 weekday bits. */
+    /** Mask with only the 7 routine-day bits. */
     private const val ALL_DAYS_MASK = 0b111_1111
 
     /**
