@@ -9,8 +9,8 @@ import java.time.LocalDate
 object RoutineDays {
     const val MAX = 7
 
-    /** Days shown when the routine is empty, so there is room to start one. */
-    private const val MIN_SHOWN = 3
+    /** Training days per week until the user picks a number in Settings. */
+    const val DEFAULT_COUNT = 3
 
     fun bit(day: Int): Int = 1 shl (day - 1)
 
@@ -34,23 +34,30 @@ object RoutineDays {
     /** "D1 · D3", or null if no days are assigned. */
     fun label(mask: Int): String? = of(mask).takeIf { it.isNotEmpty() }?.joinToString(" · ") { "D$it" }
 
-    /** How many day tabs to show: every used day plus one empty day to grow the routine into. */
-    fun shownCount(masks: Collection<Int>): Int {
-        val highest = masks.flatMap(::of).maxOrNull() ?: 0
-        return (highest + 1).coerceIn(MIN_SHOWN, MAX)
-    }
+    /**
+     * Renumbering that closes the gaps between used days (days 1, 3 and 5 become 1, 2 and 3),
+     * e.g. for a routine carried over from weekdays, where rest days left holes.
+     */
+    fun compaction(masks: Collection<Int>): Map<Int, Int> =
+        masks.flatMap(::of).distinct().sorted().withIndex().associate { (index, day) -> day to index + 1 }
+
+    /** [mask] with its days renumbered by [compaction]; days missing from it are kept. */
+    fun remap(mask: Int, compaction: Map<Int, Int>): Int =
+        of(mask).fold(0) { acc, day -> acc or bit(compaction[day] ?: day) }
 
     /**
      * The routine day to train on [today]: the day already being trained today if any of its
      * exercises has a session today, else the day after the last one trained (wrapping around),
-     * else day 1. [exercises] pairs each exercise's day mask with its last training date.
+     * else day 1. [exercises] pairs each exercise's day mask with its last training date; only
+     * days up to [dayCount] (the training days the user has) are considered.
      */
-    fun current(exercises: List<Pair<Int, LocalDate?>>, today: LocalDate): Int {
-        val used = exercises.flatMap { of(it.first) }.distinct().sorted()
+    fun current(exercises: List<Pair<Int, LocalDate?>>, today: LocalDate, dayCount: Int = MAX): Int {
+        fun daysOf(mask: Int) = of(mask).filter { it <= dayCount }
+        val used = exercises.flatMap { daysOf(it.first) }.distinct().sorted()
         if (used.isEmpty()) return 1
         fun busiestDayOn(date: LocalDate): Int? = exercises
             .filter { it.second == date }
-            .flatMap { of(it.first) }
+            .flatMap { daysOf(it.first) }
             .groupingBy { it }.eachCount()
             .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenByDescending { it.key })
             ?.key

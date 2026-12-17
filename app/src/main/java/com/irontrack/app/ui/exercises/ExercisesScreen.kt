@@ -130,6 +130,7 @@ private const val ALL_DAYS = 0
 @Composable
 fun ExercisesScreen(
     repository: GymRepository,
+    settings: com.irontrack.app.data.AppSettings,
     onOpenExercise: (Long) -> Unit,
     onOpenBodyWeight: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -139,8 +140,10 @@ fun ExercisesScreen(
     val weekSummary by vm.weekSummary.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
     // The routine day due today ("Día 2" after training "Día 1" last time), once the list loads.
-    val currentDay = items?.let { list -> RoutineDays.current(list.map { it.exercise.days to it.lastDay }, today) }
-    val dayCount = RoutineDays.shownCount(items.orEmpty().map { it.exercise.days })
+    val dayCount by settings.trainingDays.collectAsStateWithLifecycle()
+    val currentDay = items?.let { list ->
+        RoutineDays.current(list.map { it.exercise.days to it.lastDay }, today, dayCount)
+    }
     // 1..7 = routine day; 0 = all; null = not chosen yet (follows the current day).
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     val selected = (chosen ?: currentDay ?: ALL_DAYS).let { if (it > dayCount) ALL_DAYS else it }

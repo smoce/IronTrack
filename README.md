@@ -8,7 +8,7 @@ Its yellow-and-black look is inspired by Fitness Park.
 ## Features
 
 - **Weekly routine**: the home screen has a **TODOS · L M X J V S D** day picker (All · Mon … Sun) and opens on today.
-  - The routine is split into numbered days (Day 1, Day 2…), not weekdays, so it fits any schedule. The home screen opens on the day due next (the one after the last day trained). Each exercise can belong to one or more days. Pick them when you create or edit the exercise, or use **ORGANIZAR** to tick which exercises belong to the selected day.
+  - The routine is split into numbered days (Day 1, Day 2…), not weekdays, so it fits any schedule. **Ajustes → Días de entrenamiento** sets how many days you train per week (rest days not counted, 1–7): the home screen shows one tab per day. Routines carried over from weekdays are renumbered once to close the rest-day gaps (Monday, Wednesday, Friday → days 1, 2, 3). The home screen opens on the day due next (the one after the last day trained). Each exercise can belong to one or more days. Pick them when you create or edit the exercise, or use **ORGANIZAR** to tick which exercises belong to the selected day.
   - Days with exercises are shown in white and today has a yellow dot. A day with no exercises shows as a "rest day".
   - On today's view, exercises you have already logged are marked **✓ HECHO** (done).
 - **Exercises**: create, edit and delete exercises, grouped by muscle group. Long-press an exercise to delete it. Each exercise is measured by:

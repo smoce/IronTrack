@@ -105,7 +105,13 @@ private const val TIME_STEP = 5.0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: () -> Unit) {
+fun ExerciseDetailScreen(
+    repository: GymRepository,
+    settings: com.irontrack.app.data.AppSettings,
+    exerciseId: Long,
+    onBack: () -> Unit,
+) {
+    val trainingDays by settings.trainingDays.collectAsStateWithLifecycle()
     val vm: ExerciseDetailViewModel = viewModel(factory = ExerciseDetailViewModel.factory(repository, exerciseId))
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -207,6 +213,7 @@ fun ExerciseDetailScreen(repository: GymRepository, exerciseId: Long, onBack: ()
                 initialName = ex.name,
                 initialGroup = ex.muscleGroup,
                 initialDays = ex.days,
+                dayCount = trainingDays,
                 initialType = state.type,
                 initialEquipment = state.equipment,
                 onDismiss = { editing = false },

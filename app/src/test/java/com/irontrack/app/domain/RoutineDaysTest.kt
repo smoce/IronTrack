@@ -28,11 +28,16 @@ class RoutineDaysTest {
     }
 
     @Test
-    fun showsUsedDaysPlusOneToGrowInto() {
-        assertEquals(3, RoutineDays.shownCount(emptyList()))
-        assertEquals(3, RoutineDays.shownCount(listOf(0b1)))
-        assertEquals(5, RoutineDays.shownCount(listOf(0b1, 0b1000)))
-        assertEquals(7, RoutineDays.shownCount(listOf(0b1000000)))
+    fun compactionClosesRestDayGaps() {
+        // Monday, Wednesday and Friday from the weekday era: days 1, 3 and 5.
+        val masks = listOf(RoutineDays.bit(1), RoutineDays.bit(3) or RoutineDays.bit(5), RoutineDays.bit(5), 0)
+        val compaction = RoutineDays.compaction(masks)
+        assertEquals(mapOf(1 to 1, 3 to 2, 5 to 3), compaction)
+        assertEquals(listOf(2, 3), RoutineDays.of(RoutineDays.remap(masks[1], compaction)))
+        assertEquals(0, RoutineDays.remap(0, compaction))
+        // Already consecutive days are left as they are.
+        assertEquals(mapOf(1 to 1, 2 to 2), RoutineDays.compaction(listOf(0b11)))
+        assertEquals(emptyMap<Int, Int>(), RoutineDays.compaction(emptyList()))
     }
 
     @Test
@@ -53,5 +58,7 @@ class RoutineDaysTest {
         // An exercise shared by several days counts for each; the day most trained wins.
         val shared = listOf((d1 or d2) to today.minusDays(1), d2 to today.minusDays(1), d3 to null)
         assertEquals(3, RoutineDays.current(shared, today))
+        // Days beyond the training days set by the user are skipped.
+        assertEquals(1, RoutineDays.current(shared, today, dayCount = 2))
     }
 }

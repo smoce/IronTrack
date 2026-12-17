@@ -45,6 +45,9 @@ interface GymDao {
     @Update
     suspend fun updateExercises(exercises: List<Exercise>)
 
+    @Query("SELECT * FROM exercises")
+    suspend fun exercisesOnce(): List<Exercise>
+
     @Delete
     suspend fun deleteExercise(exercise: Exercise)
 

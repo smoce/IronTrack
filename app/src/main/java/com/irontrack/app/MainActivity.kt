@@ -159,6 +159,7 @@ private fun AppNavigation(app: IronTrackApp, versionName: String, onShowWhatsNew
         composable("exercises") {
             ExercisesScreen(
                 repository = repository,
+                settings = app.settings,
                 onOpenExercise = { id -> nav.navigate("exercise/$id") },
                 onOpenBodyWeight = { nav.navigate("bodyweight") },
                 onOpenSettings = { nav.navigate("settings") },
@@ -183,6 +184,7 @@ private fun AppNavigation(app: IronTrackApp, versionName: String, onShowWhatsNew
         ) { entry ->
             ExerciseDetailScreen(
                 repository = repository,
+                settings = app.settings,
                 exerciseId = entry.arguments?.getLong("id") ?: 0L,
                 onBack = { nav.popBackStack() },
             )

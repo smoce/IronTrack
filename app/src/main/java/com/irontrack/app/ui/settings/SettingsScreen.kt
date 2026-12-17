@@ -1,6 +1,12 @@
 package com.irontrack.app.ui.settings
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import com.irontrack.app.domain.RoutineDays
+import com.irontrack.app.ui.theme.FpSurfaceHigh
+import com.irontrack.app.ui.theme.Motion
 import com.irontrack.app.domain.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +63,7 @@ fun SettingsScreen(
 ) {
     val unit by settings.weightUnit.collectAsStateWithLifecycle()
     val language by settings.language.collectAsStateWithLifecycle()
+    val trainingDays by settings.trainingDays.collectAsStateWithLifecycle()
     Scaffold(
         containerColor = FpBlack,
         topBar = {
@@ -75,6 +82,39 @@ fun SettingsScreen(
             Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(16.dp)) {
+                Text(tr("DÍAS DE ENTRENAMIENTO"), color = FpTextDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    tr("Días que entrenas a la semana, sin contar los de descanso. La pantalla principal muestra una pestaña por día."),
+                    color = FpTextDim,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..RoutineDays.MAX).forEach { n ->
+                        val on = n == trainingDays
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(CircleShape)
+                                .background(animateColorAsState(if (on) FpYellow else FpSurfaceHigh, Motion.fast(), label = "days").value)
+                                .clickable(role = Role.RadioButton) { settings.setTrainingDays(n) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(n.toString(), color = if (on) FpBlack else Color.White, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    tr("Los ejercicios de los días que quites no se borran: siguen en TODOS."),
+                    color = FpTextDim,
+                    fontSize = 12.sp,
+                )
+            }
+
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(FpSurface).padding(vertical = 8.dp)) {
                 Text(
                     tr("UNIDAD DE PESO"),

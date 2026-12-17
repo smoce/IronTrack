@@ -134,6 +134,11 @@ object I18n {
         "Todos los ejercicios" to "All exercises",
         "Hoy · %s" to "Today · %s",
         "Día %s" to "Day %s",
+        "DÍAS DE ENTRENAMIENTO" to "TRAINING DAYS",
+        "Días que entrenas a la semana, sin contar los de descanso. La pantalla principal muestra una pestaña por día." to
+            "Days you train per week, rest days not counted. The home screen shows one tab per day.",
+        "Los ejercicios de los días que quites no se borran: siguen en TODOS." to
+            "Exercises on days you remove are not deleted: they stay in ALL.",
         "ORDENAR" to "REORDER",
         "ORGANIZAR" to "ORGANIZE",
         "Sin día" to "No day",

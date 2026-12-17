@@ -70,6 +70,21 @@ class GymRepository(private val db: GymDatabase) {
         }
     }
 
+    /**
+     * Renumbers the routine days so they have no gaps (weekdays Monday, Wednesday and Friday,
+     * carried over as days 1, 3 and 5, become days 1, 2 and 3). Returns how many days are used.
+     */
+    suspend fun compactRoutineDays(): Int = db.withTransaction {
+        val all = dao.exercisesOnce()
+        val compaction = com.irontrack.app.domain.RoutineDays.compaction(all.map { it.days })
+        val changed = all.mapNotNull { ex ->
+            val days = com.irontrack.app.domain.RoutineDays.remap(ex.days, compaction)
+            if (days != ex.days) ex.copy(days = days) else null
+        }
+        if (changed.isNotEmpty()) dao.updateExercises(changed)
+        compaction.size
+    }
+
     /** Makes [exerciseIds] exactly the set of exercises assigned to [day]. */
     suspend fun setDayExercises(all: List<Exercise>, day: Int, exerciseIds: Set<Long>) {
         val changed = all.mapNotNull { ex ->
